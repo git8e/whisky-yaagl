@@ -53,6 +53,8 @@ public enum NAPPatch {
 
     public static func applyAndRun(program: Program, args: [String], environment: [String: String]) async throws {
         let bottle = program.bottle
+        await Wine.waitForPrewarm(bottle: bottle)
+        await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
         try await WineRuntimeManager.ensureIsolatedRuntime(bottle: bottle, baseRuntimeId: bottle.settings.wineRuntimeId)
         let exeURL = program.url
         let gameDir = exeURL.deletingLastPathComponent()
@@ -170,12 +172,14 @@ public enum NAPPatch {
             }
         } catch {
             beacon?.stop()
+            await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
             if bottle.settings.napCustomResolutionEnabled {
                 await NapResolution.revertIfNeeded(bottle: bottle, region: region)
             }
             throw error
         }
 
+        await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
         if bottle.settings.napCustomResolutionEnabled {
             await NapResolution.revertIfNeeded(bottle: bottle, region: region)
         }

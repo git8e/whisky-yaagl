@@ -259,12 +259,11 @@ extension Whisky {
             )
             let snapshot = WineWindowSnapshot.Snapshot(windowIDs: baselineIDs)
             let watchTimeout = timeout
-            let resources = Bundle.main.bundleURL.appending(
-                path: "Contents/Resources",
-                directoryHint: .isDirectory
+            let controlDirectory = WineLaunchBundle.controlDirectory(
+                for: Bundle.main.bundleURL
             )
-            let processIDURL = resources.appending(path: "launch.pid")
-            let stopURL = resources.appending(path: "launch.stop")
+            let processIDURL = controlDirectory.appending(path: "launch.pid")
+            let stopURL = controlDirectory.appending(path: "launch.stop")
 
             Task {
                 var processExitDate: Date?

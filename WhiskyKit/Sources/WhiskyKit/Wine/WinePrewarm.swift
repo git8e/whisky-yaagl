@@ -20,12 +20,38 @@ import Foundation
 
 private actor WinePrewarmCoordinator {
     static let shared = WinePrewarmCoordinator()
-    private var started: Set<String> = []
+    private var tasks: [String: Task<Void, Never>] = [:]
+    private var launching: Set<String> = []
 
-    func begin(_ key: String) -> Bool {
-        guard !started.contains(key) else { return false }
-        started.insert(key)
-        return true
+    func task(
+        for key: String,
+        operation: @escaping @Sendable () async -> Void
+    ) -> Task<Void, Never> {
+        if let existing = tasks[key] {
+            return existing
+        }
+
+        // A pin can appear while the launch path is already preparing the
+        // runtime. Do not start a new prewarm in that window.
+        if launching.contains(key) {
+            return Task {}
+        }
+
+        let task = Task.detached(priority: .utility, operation: operation)
+        tasks[key] = task
+        return task
+    }
+
+    func currentTask(for key: String) -> Task<Void, Never>? {
+        tasks[key]
+    }
+
+    func beginLaunch(_ key: String) {
+        launching.insert(key)
+    }
+
+    func endLaunch(_ key: String) {
+        launching.remove(key)
     }
 }
 
@@ -38,9 +64,7 @@ public extension Wine {
     /// once per bottle per Whisky session.
     static func prewarm(bottle: Bottle) async {
         let key = bottle.url.standardizedFileURL.path
-        guard await WinePrewarmCoordinator.shared.begin(key) else { return }
-
-        let task = Task.detached(priority: .utility) {
+        let task = await WinePrewarmCoordinator.shared.task(for: key) {
             _ = try? await Wine.runWine(
                 ["cmd", "/c", "exit"],
                 bottle: bottle,
@@ -56,5 +80,27 @@ public extension Wine {
 
         await task.value
         timeout.cancel()
+    }
+
+    /// Prevent a new prewarm from starting while a launch is in progress.
+    static func beginLaunch(bottle: Bottle) async {
+        let key = bottle.url.standardizedFileURL.path
+        await WinePrewarmCoordinator.shared.beginLaunch(key)
+    }
+
+    static func endLaunch(bottle: Bottle) async {
+        let key = bottle.url.standardizedFileURL.path
+        await WinePrewarmCoordinator.shared.endLaunch(key)
+    }
+
+    /// Wait for an in-flight prewarm before changing the runtime or starting a
+    /// game. Prewarm and launch both prepare the isolated Wine runtime; running
+    /// them concurrently can make the first cold start fail.
+    static func waitForPrewarm(bottle: Bottle) async {
+        let key = bottle.url.standardizedFileURL.path
+        guard let task = await WinePrewarmCoordinator.shared.currentTask(for: key) else {
+            return
+        }
+        await task.value
     }
 }

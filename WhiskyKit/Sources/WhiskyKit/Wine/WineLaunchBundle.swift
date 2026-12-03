@@ -39,7 +39,20 @@ public struct WineLaunchBundle {
     private static let helperName = "WhiskyCmd"
     private static let launcherName = "launcher"
     private static let bundlePrefix = "com.github.git8e.whisky-yaagl.launch."
+    private static let bundleRevision = "v5"
     private static let watchTimeout = 45
+
+    /// Directory for the beacon's control files. It is deliberately a sibling
+    /// of the app bundle, not inside it: writing `launch.pid` or `launch.stop`
+    /// inside the bundle would invalidate the code signature and make
+    /// LaunchServices fall back to the hash-based folder name for the Dock.
+    public static func controlDirectory(for bundleURL: URL) -> URL {
+        bundleURL.deletingLastPathComponent()
+            .appending(
+                path: "\(bundleURL.deletingPathExtension().lastPathComponent).control",
+                directoryHint: .isDirectory
+            )
+    }
 
     /// Generate the beacon and open it through LaunchServices.
     ///
@@ -96,6 +109,10 @@ public struct WineLaunchBundle {
     /// Dock tile bouncing until the full timeout.
     public func setProcessID(_ pid: pid_t) {
         do {
+            try FileManager.default.createDirectory(
+                at: controlDirectory,
+                withIntermediateDirectories: true
+            )
             try String(pid).write(to: processIDURL, atomically: true, encoding: .utf8)
         } catch {
             Self.logger.debug("Could not write launch beacon process ID: \(error)")
@@ -105,6 +122,10 @@ public struct WineLaunchBundle {
     /// Stop the beacon without waiting for a window or the timeout.
     public func stop() {
         do {
+            try FileManager.default.createDirectory(
+                at: controlDirectory,
+                withIntermediateDirectories: true
+            )
             try Data().write(to: stopURL, options: .atomic)
         } catch {
             Self.logger.debug("Could not stop launch beacon: \(error)")
@@ -112,7 +133,7 @@ public struct WineLaunchBundle {
     }
 
     private var controlDirectory: URL {
-        bundleURL.appending(path: "Contents/Resources", directoryHint: .isDirectory)
+        Self.controlDirectory(for: bundleURL)
     }
 
     private var processIDURL: URL {
@@ -149,13 +170,15 @@ public struct WineLaunchBundle {
             resolvedDisplayName(displayName, for: programURL)
         )
         let key = stableKey(for: programURL, name: name, icon: icon)
+        let bundleIdentifier = "\(bundlePrefix)\(key).\(bundleRevision)"
         let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
-        // Include the app build and the icon/name hash in the bundle path so
-        // LaunchServices never keeps a cached icon or name from an older
-        // launch or an older app build.
+        // The Dock and Finder use the .app folder name as the visible name;
+        // CFBundleDisplayName alone is not enough. Keep the unique hash/build
+        // in the parent directory and name the bundle itself after the program.
         let bundleURL = WhiskyPaths.applicationSupportRoot
             .appending(path: "LaunchServices", directoryHint: .isDirectory)
-            .appending(path: "\(key)-\(version).app", directoryHint: .isDirectory)
+            .appending(path: "\(key)-\(version)-\(bundleRevision)", directoryHint: .isDirectory)
+            .appending(path: "\(name).app", directoryHint: .isDirectory)
         let contentsURL = bundleURL.appending(path: "Contents", directoryHint: .isDirectory)
         let macOSURL = contentsURL.appending(path: "MacOS", directoryHint: .isDirectory)
         let resourcesURL = contentsURL.appending(path: "Resources", directoryHint: .isDirectory)
@@ -164,6 +187,17 @@ public struct WineLaunchBundle {
         do {
             try fileManager.createDirectory(at: macOSURL, withIntermediateDirectories: true)
             try fileManager.createDirectory(at: resourcesURL, withIntermediateDirectories: true)
+
+            // Older beacons stored control files inside the bundle. Remove them
+            // before signing so they are not sealed into the new bundle.
+            for legacyControlName in ["launch.pid", "launch.stop"] {
+                try? fileManager.removeItem(
+                    at: resourcesURL.appending(
+                        path: legacyControlName,
+                        directoryHint: .notDirectory
+                    )
+                )
+            }
 
             if fileManager.fileExists(atPath: launcherURL.path(percentEncoded: false)) {
                 try fileManager.removeItem(at: launcherURL)
@@ -188,7 +222,7 @@ public struct WineLaunchBundle {
                 "CFBundleDevelopmentRegion": "en",
                 "CFBundleDisplayName": name,
                 "CFBundleExecutable": launcherName,
-                "CFBundleIdentifier": bundlePrefix + key,
+                "CFBundleIdentifier": bundleIdentifier,
                 "CFBundleInfoDictionaryVersion": "6.0",
                 "CFBundleName": name,
                 "CFBundlePackageType": "APPL",
@@ -209,11 +243,62 @@ public struct WineLaunchBundle {
             )
             try data.write(to: contentsURL.appending(path: "Info.plist"), options: .atomic)
 
+            // The helper binary is signed before it is copied into this
+            // generated bundle. Writing Info.plist afterwards invalidates that
+            // signature; LaunchServices then falls back to the bundle folder
+            // name (the hash in the path) for the Dock title. Sign the complete
+            // bundle again so the display name and icon are trusted.
+            if !signLaunchBundle(bundleURL, identifier: bundleIdentifier) {
+                logger.error("Could not sign launch beacon for `\(name)`")
+            }
+
             return WineLaunchBundle(bundleURL: bundleURL)
         } catch {
             logger.error("Failed to prepare launch beacon for `\(name)`: \(error)")
             return nil
         }
+    }
+
+    /// Re-sign the generated app bundle after its Info.plist and icon have been
+    /// written. The copied helper is already signed, but its signature does not
+    /// seal the new bundle contents. Without this step macOS may ignore
+    /// `CFBundleDisplayName` and use the hash-based folder name in the Dock.
+    /// Control files are kept outside the bundle, so this signature remains
+    /// valid after `launch.pid` and `launch.stop` are written.
+    private static func signLaunchBundle(_ bundleURL: URL, identifier: String) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        process.arguments = [
+            "--force",
+            "--deep",
+            "--sign", "-",
+            "--identifier", identifier,
+            bundleURL.path(percentEncoded: false)
+        ]
+
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+
+        do {
+            try process.run()
+        } catch {
+            logger.error("Could not run codesign for launch beacon: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+
+        let output = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+
+        guard process.terminationStatus == 0 else {
+            let message = String(data: output, encoding: .utf8) ?? ""
+            logger.error(
+                "codesign failed for launch beacon (\(process.terminationStatus)): \(message, privacy: .public)"
+            )
+            return false
+        }
+
+        return true
     }
 
     private static func helperBinaryURL() -> URL? {
@@ -397,10 +482,15 @@ public struct WineLaunchBundle {
 
     private static func sanitizedDisplayName(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = trimmed.isEmpty ? "wine" : trimmed
-        // Bundle display names are shown in the Dock and menu bar. Keep them
-        // on one line even if an executable has unusual characters.
-        return name.replacingOccurrences(of: "\n", with: " ")
+        let line = (trimmed.isEmpty ? "wine" : trimmed)
+            .replacingOccurrences(of: "\n", with: " ")
+        // This value is also the .app folder name, so it must be a valid path
+        // component. Finder maps ":" to "/" and "/" is a separator.
+        let name = line
+            .components(separatedBy: CharacterSet(charactersIn: "/:\\"))
+            .joined(separator: "-")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return name.isEmpty ? "wine" : name
     }
 
     private static func stableKey(for url: URL, name: String, icon: NSImage?) -> String {

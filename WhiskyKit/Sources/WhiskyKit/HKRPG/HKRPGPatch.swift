@@ -111,6 +111,9 @@ public enum HKRPGPatch {
         let exeURL = program.url
         let gameDir = exeURL.deletingLastPathComponent()
 
+        await Wine.waitForPrewarm(bottle: bottle)
+        await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+
         let runtimeId = bottle.settings.wineRuntimeId
         let runtime = WineRuntimes.runtime(id: runtimeId)
         let usesDXMT = (runtime?.renderBackend == .dxmt)
@@ -234,12 +237,14 @@ public enum HKRPGPatch {
             }
         } catch {
             beacon?.stop()
+            await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
             if let state {
                 await postRevert(bottle: bottle, gameDir: gameDir, prefixURL: prefixURL, state: state)
             }
             throw error
         }
 
+        await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
         if let state {
             await postRevert(bottle: bottle, gameDir: gameDir, prefixURL: prefixURL, state: state)
         }

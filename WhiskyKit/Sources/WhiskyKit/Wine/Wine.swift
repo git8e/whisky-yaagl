@@ -117,6 +117,9 @@ public class Wine {
     public static func runProgram(
         at url: URL, args: [String] = [], bottle: Bottle, environment: [String: String] = [:]
     ) async throws {
+        await waitForPrewarm(bottle: bottle)
+        await waitForWineserverToExitIfIdle(bottle: bottle)
+
         if bottle.settings.dxvk {
             try enableDXVK(bottle: bottle)
         }
@@ -367,6 +370,51 @@ public class Wine {
         await Task.detached(priority: .userInitiated) {
             killBottleSynchronously(bottle: bottle, timeout: timeout)
         }.value
+    }
+
+    /// Wait for the bottle's wineserver to exit unless a HoYoPlay launcher is
+    /// still running. The launcher shares the same wineserver; waiting for it
+    /// would block game launch until the launcher closes.
+    public static func waitForWineserverToExitIfIdle(
+        bottle: Bottle, timeout: TimeInterval = 8.0
+    ) async {
+        guard !HoYoPlayLaunch.hasLauncherProcesses() else { return }
+        await waitForWineserverToExit(bottle: bottle, timeout: timeout)
+    }
+
+    /// Wait for the bottle's wineserver to exit before changing runtime or game
+    /// files. The wait is bounded so a stuck server cannot block launching.
+    public static func waitForWineserverToExit(bottle: Bottle, timeout: TimeInterval = 8.0) async {
+        await Task.detached(priority: .utility) {
+            waitForWineserverToExitSynchronously(bottle: bottle, timeout: timeout)
+        }.value
+    }
+
+    private static func waitForWineserverToExitSynchronously(bottle: Bottle, timeout: TimeInterval) {
+        let process = Process()
+        process.executableURL = WineRuntimeManager.wineserverBinary(bottle: bottle)
+        process.arguments = ["-w"]
+        process.environment = constructWineServerEnvironment(for: bottle)
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+
+        let semaphore = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            semaphore.signal()
+        }
+
+        do {
+            try process.run()
+        } catch {
+            return
+        }
+
+        if semaphore.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            if semaphore.wait(timeout: .now() + 1) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+            }
+        }
     }
 
     private static func killBottleSynchronously(bottle: Bottle, timeout: TimeInterval) {

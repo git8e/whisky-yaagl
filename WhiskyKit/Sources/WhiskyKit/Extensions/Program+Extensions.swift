@@ -87,6 +87,11 @@ extension Program {
             defer { windowWatcher?.cancel() }
 
             do {
+                // The pin grid starts a Wine prewarm in the background. Block
+                // a new prewarm while this launch prepares the runtime; the
+                // game patch waits for one that started before this point.
+                await Wine.beginLaunch(bottle: self.bottle)
+
                 try await Wine.withLogSession(for: self.bottle) {
                     if hk4eExe?.isSameFile(as: self.url) == true {
                         try await HK4ePatch.applyAndRun(program: self, args: arguments, environment: environment)
@@ -123,6 +128,8 @@ extension Program {
                     self.showRunError(message: error.localizedDescription, exitCode: exitCode)
                 }
             }
+
+            await Wine.endLaunch(bottle: self.bottle)
         }
     }
 
