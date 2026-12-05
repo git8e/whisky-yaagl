@@ -187,26 +187,37 @@ public enum HK4ePatch {
         // game with exit code 5.
         HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
 
-        let windowSnapshot = WineWindowSnapshot.capture()
         let launchBottle = bottle
-        let fpsHelperTask = Task.detached(priority: .utility) {
-            let appeared = await WineWindowSnapshot.waitForNewWindow(
-                since: windowSnapshot,
-                timeout: 180
-            )
-            guard appeared, !Task.isCancelled else { return }
+        // This task deliberately outlives the launch call. Wine's direct child
+        // can exit while the game keeps running, and cancelling here used to
+        // prevent the helper from ever starting.
+        _ = Task.detached(priority: .utility) {
+            let deadline = Date().addingTimeInterval(180)
+            var gameSeenAt: Date?
+            while !Task.isCancelled && Date() < deadline {
+                if HK4eFPSUnlock.isGameProcessRunning() {
+                    if gameSeenAt == nil {
+                        gameSeenAt = Date()
+                    }
+                    if let gameSeenAt,
+                       Date().timeIntervalSince(gameSeenAt) >= 15 {
+                        break
+                    }
+                } else {
+                    gameSeenAt = nil
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
 
-            // Give the game a grace period after the first window before
-            // introducing the helper process into the prefix.
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
-            guard !Task.isCancelled,
+            guard let gameSeenAt,
+                  Date().timeIntervalSince(gameSeenAt) >= 15,
+                  !Task.isCancelled,
                   launchBottle.settings.hk4eFPSUnlockEnabled,
                   HK4eFPSUnlock.isGameProcessRunning() else {
                 return
             }
             HK4eFPSUnlock.startHelperIfNeeded(bottle: launchBottle)
         }
-        defer { fpsHelperTask.cancel() }
 
         var exitCode: Int32 = 0
         var beacon: WineLaunchBundle?

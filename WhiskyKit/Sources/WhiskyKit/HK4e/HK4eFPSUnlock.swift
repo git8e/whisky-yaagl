@@ -135,10 +135,22 @@ public enum HK4eFPSUnlock {
             try process.run()
             process.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            guard let output = String(data: data, encoding: .utf8)?.lowercased() else {
+            guard let output = String(data: data, encoding: .utf8) else {
                 return false
             }
-            return output.contains("genshinimpact.exe") || output.contains("yuanshen.exe")
+            for line in output.split(separator: "\n") {
+                let command = line.lowercased()
+                // `steam.exe` receives the game path as an argument, so its
+                // command line contains `GenshinImpact.exe` too. Only count
+                // the actual game process.
+                if command.contains("steam.exe") {
+                    continue
+                }
+                if command.contains("genshinimpact.exe") || command.contains("yuanshen.exe") {
+                    return true
+                }
+            }
+            return false
         } catch {
             return false
         }
@@ -161,14 +173,10 @@ public enum HK4eFPSUnlock {
                 return
             }
 
-            // If the game is still in early startup, let the launch path start
-            // the helper after its window appears. Starting a helper process
-            // during startup can make Genshin exit with code 5.
-            guard WineWindowSnapshot.capture().hasVisibleWindow else {
-                return
-            }
-
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            // Wait until the game process has had time to finish its early
+            // startup. This also covers fullscreen windows, which may not be
+            // visible to CGWindowList on the current Space.
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
             guard bottle.settings.hk4eFPSUnlockEnabled,
                   isGameProcessRunning() else {
                 return
