@@ -32,6 +32,12 @@ DerivedData/
 *.dSYM.zip
 *.dSYM
 
+# Downloaded FPS unlock helper (built and released by
+# git8e/whisky-yaagl-fps-unlock; not committed here)
+WhiskyKit/Sources/WhiskyKit/Resources/hk4e-fps-unlock.exe
+.helper-checksum
+.helper-tag
+
 ## Playgrounds
 timeline.xctimeline
 playground.xcworkspace

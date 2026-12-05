@@ -102,6 +102,9 @@ COMMON_ARGS=(
     -derivedDataPath "$DERIVED_DATA"
 )
 
+echo "==> Fetching FPS unlock helper"
+"$ROOT/Scripts/fetch_fps_unlock.sh"
+
 if [ "$IDENTITY" = "-" ]; then
     echo "==> No Developer ID identity found; building unsigned (ad-hoc fallback)"
     SKIP_SWIFTLINT="${SKIP_SWIFTLINT:-1}" xcodebuild \

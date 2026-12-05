@@ -181,6 +181,11 @@ public enum HK4ePatch {
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
 
+        // Start the optional FPS helper only when the feature is enabled. It
+        // waits for the game process, so it can be launched just before the
+        // game starts.
+        HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
+
         var exitCode: Int32 = 0
         var beacon: WineLaunchBundle?
         do {

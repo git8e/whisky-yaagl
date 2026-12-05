@@ -26,6 +26,7 @@ enum BottleStage {
     case programs
     case processes
     case keyMacros
+    case fpsUnlock
 }
 
 struct BottleView: View {
@@ -82,6 +83,9 @@ struct BottleView: View {
                             sidebarLink("tab.programs", systemImage: "list.bullet", stage: .programs)
                             sidebarLink("tab.config", systemImage: "gearshape", stage: .config)
                             sidebarLink("keyMacros.title", systemImage: "keyboard", stage: .keyMacros)
+                            if bottle.settings.gamePreset == .hk4e {
+                                sidebarLink("fpsUnlock.title", systemImage: "speedometer", stage: .fpsUnlock)
+                            }
 //                            NavigationLink(value: BottleStage.processes) {
 //                                Label("tab.processes", systemImage: "hockey.puck.circle")
 //                            }
@@ -206,6 +210,8 @@ struct BottleView: View {
                     RunningProcessesView(bottle: bottle)
                 case .keyMacros:
                     KeyMacroView(bottle: bottle)
+                case .fpsUnlock:
+                    FPSUnlockView(bottle: bottle)
                 }
             }
             .navigationDestination(for: Program.self) { program in

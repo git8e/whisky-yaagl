@@ -15,6 +15,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Fetch FPS unlock helper
+        run: |
+          set -euxo pipefail
+          Scripts/fetch_fps_unlock.sh
 
       - name: Select Xcode
         run: |
