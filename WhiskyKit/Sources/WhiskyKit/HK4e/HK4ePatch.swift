@@ -187,27 +187,26 @@ public enum HK4ePatch {
         // game with exit code 5.
         HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
 
-        var fpsHelperTask: Task<Void, Never>?
-        if bottle.settings.hk4eFPSUnlockEnabled {
-            let windowSnapshot = WineWindowSnapshot.capture()
-            let launchBottle = bottle
-            fpsHelperTask = Task.detached(priority: .utility) {
-                let appeared = await WineWindowSnapshot.waitForNewWindow(
-                    since: windowSnapshot,
-                    timeout: 180
-                )
-                guard appeared, !Task.isCancelled else { return }
+        let windowSnapshot = WineWindowSnapshot.capture()
+        let launchBottle = bottle
+        let fpsHelperTask = Task.detached(priority: .utility) {
+            let appeared = await WineWindowSnapshot.waitForNewWindow(
+                since: windowSnapshot,
+                timeout: 180
+            )
+            guard appeared, !Task.isCancelled else { return }
 
-                // Give the game a grace period after the first window before
-                // introducing the helper process into the prefix.
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                guard !Task.isCancelled, HK4eFPSUnlock.isGameProcessRunning() else {
-                    return
-                }
-                HK4eFPSUnlock.startHelperIfNeeded(bottle: launchBottle)
+            // Give the game a grace period after the first window before
+            // introducing the helper process into the prefix.
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard !Task.isCancelled,
+                  launchBottle.settings.hk4eFPSUnlockEnabled,
+                  HK4eFPSUnlock.isGameProcessRunning() else {
+                return
             }
+            HK4eFPSUnlock.startHelperIfNeeded(bottle: launchBottle)
         }
-        defer { fpsHelperTask?.cancel() }
+        defer { fpsHelperTask.cancel() }
 
         var exitCode: Int32 = 0
         var beacon: WineLaunchBundle?
