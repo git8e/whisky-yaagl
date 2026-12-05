@@ -190,6 +190,7 @@ struct FPSUnlockView: View {
             }
         }
         .formStyle(.grouped)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .top, spacing: 0) {
             if !riskBannerHidden {
                 riskBanner
