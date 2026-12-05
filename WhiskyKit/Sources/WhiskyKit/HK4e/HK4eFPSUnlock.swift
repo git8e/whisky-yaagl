@@ -109,15 +109,39 @@ public enum HK4eFPSUnlock {
         try? FileManager.default.removeItem(at: statusURL(bottle: bottle))
     }
 
-    /// Called before the game is started. The helper is only launched when the
-    /// feature is enabled; with the feature off no helper process is created.
+    /// Called before the game is started. Only writes the current settings.
+    ///
+    /// The helper must not be started before the game: Genshin's protection
+    /// treats an extra process in the prefix during early startup as hostile
+    /// and exits with code 5. The launch path starts it after the game window
+    /// appears instead.
     public static func prepareForLaunch(bottle: Bottle) {
         writeConfig(bottle: bottle)
-        guard bottle.settings.hk4eFPSUnlockEnabled else {
+        if !bottle.settings.hk4eFPSUnlockEnabled {
             clearStatus(bottle: bottle)
-            return
         }
-        startHelperIfNeeded(bottle: bottle)
+    }
+
+    /// Checks the host process list instead of starting another Wine process.
+    /// Used to avoid launching an idle helper after a failed game start.
+    public static func isGameProcessRunning() -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/ps")
+        process.arguments = ["-axo", "command"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let output = String(data: data, encoding: .utf8)?.lowercased() else {
+                return false
+            }
+            return output.contains("genshinimpact.exe") || output.contains("yuanshen.exe")
+        } catch {
+            return false
+        }
     }
 
     /// Applies a UI change immediately. Enabling starts the helper only when the
@@ -134,6 +158,19 @@ public enum HK4eFPSUnlock {
         Task {
             guard await isGameRunning(bottle: bottle) else {
                 clearStatus(bottle: bottle)
+                return
+            }
+
+            // If the game is still in early startup, let the launch path start
+            // the helper after its window appears. Starting a helper process
+            // during startup can make Genshin exit with code 5.
+            guard WineWindowSnapshot.capture().hasVisibleWindow else {
+                return
+            }
+
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard bottle.settings.hk4eFPSUnlockEnabled,
+                  isGameProcessRunning() else {
                 return
             }
             startHelperIfNeeded(bottle: bottle)

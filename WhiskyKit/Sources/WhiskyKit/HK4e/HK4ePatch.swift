@@ -181,10 +181,33 @@ public enum HK4ePatch {
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
 
-        // Start the optional FPS helper only when the feature is enabled. It
-        // waits for the game process, so it can be launched just before the
-        // game starts.
+        // Write the current FPS settings before launch. The helper itself is
+        // started only after the game window appears: adding a helper process
+        // during Genshin's early startup makes its protection terminate the
+        // game with exit code 5.
         HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
+
+        var fpsHelperTask: Task<Void, Never>?
+        if bottle.settings.hk4eFPSUnlockEnabled {
+            let windowSnapshot = WineWindowSnapshot.capture()
+            let launchBottle = bottle
+            fpsHelperTask = Task.detached(priority: .utility) {
+                let appeared = await WineWindowSnapshot.waitForNewWindow(
+                    since: windowSnapshot,
+                    timeout: 180
+                )
+                guard appeared, !Task.isCancelled else { return }
+
+                // Give the game a grace period after the first window before
+                // introducing the helper process into the prefix.
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                guard !Task.isCancelled, HK4eFPSUnlock.isGameProcessRunning() else {
+                    return
+                }
+                HK4eFPSUnlock.startHelperIfNeeded(bottle: launchBottle)
+            }
+        }
+        defer { fpsHelperTask?.cancel() }
 
         var exitCode: Int32 = 0
         var beacon: WineLaunchBundle?
