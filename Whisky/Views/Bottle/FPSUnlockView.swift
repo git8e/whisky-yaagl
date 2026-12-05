@@ -125,6 +125,14 @@ struct FPSUnlockView: View {
 
     var body: some View {
         Form {
+            if !riskBannerHidden {
+                Section {
+                    riskBanner
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
             Section("fpsUnlock.section.general") {
                 Toggle("fpsUnlock.enabled", isOn: enabledBinding)
                 LabeledContent("fpsUnlock.target") {
@@ -184,17 +192,18 @@ struct FPSUnlockView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+            }
+        }
+        .formStyle(.grouped)
+        .defaultScrollAnchor(.top)
+        .bottomBar {
+            HStack {
+                Spacer()
                 Button("fpsUnlock.openLog") {
                     openLog()
                 }
             }
-        }
-        .formStyle(.grouped)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !riskBannerHidden {
-                riskBanner
-            }
+            .padding()
         }
         .navigationTitle("fpsUnlock.title")
         .task {
