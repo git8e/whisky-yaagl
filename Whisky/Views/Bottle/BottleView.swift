@@ -162,6 +162,11 @@ struct BottleView: View {
             .onAppear {
                 bottle.refreshProgramsAndPinsFromDisk()
                 refreshHoYoPlayInstalledState()
+                if bottle.settings.gamePreset == .hk4e {
+                    // Resume the host-side monitor after an app restart. It
+                    // only starts the helper once the game process is present.
+                    HK4eFPSUnlock.applyConfiguration(bottle: bottle)
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 // HoYoPlay can finish installing or launching a game while
