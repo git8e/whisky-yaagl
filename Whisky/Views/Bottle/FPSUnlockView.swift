@@ -126,11 +126,13 @@ struct FPSUnlockView: View {
     var body: some View {
         Form {
             if !riskBannerHidden {
+                // Render the warning as a section header. A normal Form row
+                // puts the banner inside the section's own rounded card, which
+                // makes the inner and outer corner radii visibly different.
                 Section {
+                    EmptyView()
+                } header: {
                     riskBanner
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                 }
             }
 
