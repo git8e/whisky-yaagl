@@ -124,77 +124,76 @@ struct FPSUnlockView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Form {
+            Section("fpsUnlock.section.general") {
+                Toggle("fpsUnlock.enabled", isOn: enabledBinding)
+                LabeledContent("fpsUnlock.target") {
+                    HStack(spacing: 6) {
+                        TextField(
+                            "fpsUnlock.target",
+                            value: targetBinding,
+                            formatter: NumberFormatter()
+                        )
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 72)
+                        Text("FPS")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Toggle("fpsUnlock.powerSave", isOn: powerSaveBinding)
+                Text("fpsUnlock.powerSave.detail")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("fpsUnlock.note")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("fpsUnlock.section.status") {
+                LabeledContent("fpsUnlock.game") {
+                    if let gameInfo {
+                        Text(gameInfo.executableName ?? detectedGameURL?.lastPathComponent ?? "—")
+                    } else {
+                        Text("fpsUnlock.game.notDetected")
+                    }
+                }
+                if let gameInfo {
+                    LabeledContent("fpsUnlock.region") {
+                        Text(gameInfo.region == .cn
+                             ? String(localized: "fpsUnlock.region.cn")
+                             : String(localized: "fpsUnlock.region.os"))
+                    }
+                }
+                LabeledContent("fpsUnlock.status") {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 8, height: 8)
+                        Text(statusText)
+                    }
+                }
+                if let message = errorMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !helperAvailable {
+                    Text("fpsUnlock.error.helperMissing.detail")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Button("fpsUnlock.openLog") {
+                    openLog()
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .safeAreaInset(edge: .top, spacing: 0) {
             if !riskBannerHidden {
                 riskBanner
             }
-
-            Form {
-                Section("fpsUnlock.section.general") {
-                    Toggle("fpsUnlock.enabled", isOn: enabledBinding)
-                    LabeledContent("fpsUnlock.target") {
-                        HStack(spacing: 6) {
-                            TextField(
-                                "fpsUnlock.target",
-                                value: targetBinding,
-                                formatter: NumberFormatter()
-                            )
-                            .labelsHidden()
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 72)
-                            Text("FPS")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Toggle("fpsUnlock.powerSave", isOn: powerSaveBinding)
-                    Text("fpsUnlock.powerSave.detail")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("fpsUnlock.note")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section("fpsUnlock.section.status") {
-                    LabeledContent("fpsUnlock.game") {
-                        if let gameInfo {
-                            Text(gameInfo.executableName ?? detectedGameURL?.lastPathComponent ?? "—")
-                        } else {
-                            Text("fpsUnlock.game.notDetected")
-                        }
-                    }
-                    if let gameInfo {
-                        LabeledContent("fpsUnlock.region") {
-                            Text(gameInfo.region == .cn
-                                 ? String(localized: "fpsUnlock.region.cn")
-                                 : String(localized: "fpsUnlock.region.os"))
-                        }
-                    }
-                    LabeledContent("fpsUnlock.status") {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(statusColor)
-                                .frame(width: 8, height: 8)
-                            Text(statusText)
-                        }
-                    }
-                    if let message = errorMessage {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if !helperAvailable {
-                        Text("fpsUnlock.error.helperMissing.detail")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("fpsUnlock.openLog") {
-                        openLog()
-                    }
-                }
-            }
-            .formStyle(.grouped)
         }
         .navigationTitle("fpsUnlock.title")
         .task {
