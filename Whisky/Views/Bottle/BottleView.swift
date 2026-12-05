@@ -82,10 +82,10 @@ struct BottleView: View {
                         Form {
                             sidebarLink("tab.programs", systemImage: "list.bullet", stage: .programs)
                             sidebarLink("tab.config", systemImage: "gearshape", stage: .config)
-                            sidebarLink("keyMacros.title", systemImage: "keyboard", stage: .keyMacros)
                             if bottle.settings.gamePreset == .hk4e {
                                 sidebarLink("fpsUnlock.title", systemImage: "speedometer", stage: .fpsUnlock)
                             }
+                            sidebarLink("keyMacros.title", systemImage: "keyboard", stage: .keyMacros)
 //                            NavigationLink(value: BottleStage.processes) {
 //                                Label("tab.processes", systemImage: "hockey.puck.circle")
 //                            }

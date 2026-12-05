@@ -10,7 +10,7 @@ import WhiskyKit
 struct FPSUnlockView: View {
     @ObservedObject var bottle: Bottle
     @State private var status: HK4eFPSUnlock.Status?
-    @State private var riskBannerHidden = false
+    @AppStorage("fpsUnlockRiskBannerHidden") private var riskBannerHidden = false
 
     private var helperAvailable: Bool {
         HK4eFPSUnlock.helperURL != nil
@@ -246,7 +246,10 @@ struct FPSUnlockView: View {
             .buttonStyle(.borderless)
         }
         .padding(14)
-        .background(Color.orange.opacity(0.11))
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.orange.opacity(0.11))
+        )
     }
 
     private func monitorStatus() async {
