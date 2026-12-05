@@ -45,6 +45,11 @@ public enum HK4eFPSUnlock {
     private static let helperResourceName = "hk4e-fps-unlock"
     private static let workDirectoryName = "HK4e"
 
+    private static let monitorLock = NSLock()
+    private nonisolated(unsafe) static var monitorTask: Task<Void, Never>?
+    private nonisolated(unsafe) static var monitorBottleURL: URL?
+    private nonisolated(unsafe) static var monitorGeneration: UInt64 = 0
+
     public static var helperURL: URL? {
         Bundle.module.url(forResource: helperResourceName, withExtension: "exe")
     }
@@ -105,21 +110,41 @@ public enum HK4eFPSUnlock {
         }
     }
 
+    /// Reads the on-disk config. The launch path and the UI can hold different
+    /// `Bottle` instances, so the file is the source of truth for background
+    /// monitors.
+    private static func storedConfig(bottle: Bottle) -> Config? {
+        guard let data = try? Data(contentsOf: configURL(bottle: bottle)) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(Config.self, from: data)
+    }
+
+    private static func isEnabled(bottle: Bottle) -> Bool {
+        if let config = storedConfig(bottle: bottle) {
+            return config.enabled
+        }
+        return bottle.settings.hk4eFPSUnlockEnabled
+    }
+
     public static func clearStatus(bottle: Bottle) {
         try? FileManager.default.removeItem(at: statusURL(bottle: bottle))
     }
 
-    /// Called before the game is started. Only writes the current settings.
-    ///
-    /// The helper must not be started before the game: Genshin's protection
-    /// treats an extra process in the prefix during early startup as hostile
-    /// and exits with code 5. The launch path starts it after the game window
-    /// appears instead.
+    /// Called before the game is started. Writes the current settings and
+    /// starts a host-side monitor. The helper must not be started before the
+    /// game: Genshin's protection treats an extra process in the prefix during
+    /// early startup as hostile and exits with code 5. The monitor waits for
+    /// the real game process and then starts the helper after a short delay.
     public static func prepareForLaunch(bottle: Bottle) {
         writeConfig(bottle: bottle)
-        if !bottle.settings.hk4eFPSUnlockEnabled {
+        guard isEnabled(bottle: bottle) else {
             clearStatus(bottle: bottle)
+            stopMonitoring()
+            return
         }
+        clearStatus(bottle: bottle)
+        startMonitoring(bottle: bottle)
     }
 
     /// Checks the host process list instead of starting another Wine process.
@@ -156,47 +181,91 @@ public enum HK4eFPSUnlock {
         }
     }
 
-    /// Applies a UI change immediately. Enabling starts the helper only when the
-    /// game is already running; otherwise it is started with the next game
-    /// launch. Disabling asks an already-running helper to restore the original
-    /// value and exit.
+    /// Applies a UI change immediately. Enabling starts the host-side monitor;
+    /// it starts the helper once the game is running. Disabling asks an
+    /// already-running helper to restore the original value and exit.
     public static func applyConfiguration(bottle: Bottle) {
         writeConfig(bottle: bottle)
-        guard bottle.settings.hk4eFPSUnlockEnabled else {
+        guard isEnabled(bottle: bottle) else {
             clearStatus(bottle: bottle)
+            stopMonitoring()
+            return
+        }
+        startMonitoring(bottle: bottle)
+    }
+
+    /// Watches for the game process on the host. This deliberately does not use
+    /// `tasklist.exe`: the game process may not be visible inside Wine yet, and
+    /// the UI and launch paths can hold different `Bottle` instances. The config
+    /// file is used as the source of truth for whether the feature is enabled.
+    private static func startMonitoring(bottle: Bottle) {
+        guard isEnabled(bottle: bottle) else {
+            stopMonitoring()
             return
         }
 
-        Task {
-            guard await isGameRunning(bottle: bottle) else {
-                clearStatus(bottle: bottle)
-                return
+        monitorLock.lock()
+        if monitorBottleURL == bottle.url, monitorTask != nil {
+            monitorLock.unlock()
+            return
+        }
+        monitorTask?.cancel()
+        monitorGeneration &+= 1
+        let generation = monitorGeneration
+        monitorBottleURL = bottle.url
+        Logger.wineKit.info("HK4e FPS monitor started")
+        let task = Task.detached(priority: .utility) {
+            let deadline = Date().addingTimeInterval(15 * 60)
+            var gameSeenAt: Date?
+
+            while !Task.isCancelled && Date() < deadline {
+                guard isEnabled(bottle: bottle) else { break }
+
+                if isGameProcessRunning() {
+                    if gameSeenAt == nil {
+                        gameSeenAt = Date()
+                    }
+                    if let gameSeenAt,
+                       Date().timeIntervalSince(gameSeenAt) >= 15 {
+                        if isEnabled(bottle: bottle), isGameProcessRunning() {
+                            Logger.wineKit.info("HK4e FPS helper starting after game startup delay")
+                            startHelperIfNeeded(bottle: bottle)
+                        }
+                        break
+                    }
+                } else {
+                    gameSeenAt = nil
+                }
+
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
 
-            // Wait until the game process has had time to finish its early
-            // startup. This also covers fullscreen windows, which may not be
-            // visible to CGWindowList on the current Space.
-            try? await Task.sleep(nanoseconds: 15_000_000_000)
-            guard bottle.settings.hk4eFPSUnlockEnabled,
-                  isGameProcessRunning() else {
-                return
-            }
-            startHelperIfNeeded(bottle: bottle)
+            finishMonitoring(generation: generation)
         }
+        monitorTask = task
+        monitorLock.unlock()
     }
 
-    public static func isGameRunning(bottle: Bottle) async -> Bool {
-        do {
-            let output = try await Wine.runWine(["tasklist.exe"], bottle: bottle)
-            let lowercased = output.lowercased()
-            return lowercased.contains("genshinimpact.exe") || lowercased.contains("yuanshen.exe")
-        } catch {
-            return false
+    private static func finishMonitoring(generation: UInt64) {
+        monitorLock.lock()
+        if monitorGeneration == generation {
+            monitorTask = nil
+            monitorBottleURL = nil
         }
+        monitorLock.unlock()
+    }
+
+    private static func stopMonitoring() {
+        monitorLock.lock()
+        monitorGeneration &+= 1
+        monitorTask?.cancel()
+        monitorTask = nil
+        monitorBottleURL = nil
+        monitorLock.unlock()
     }
 
     public static func startHelperIfNeeded(bottle: Bottle) {
-        guard bottle.settings.hk4eFPSUnlockEnabled else {
+        guard isEnabled(bottle: bottle) else {
             return
         }
         guard let helperURL else {

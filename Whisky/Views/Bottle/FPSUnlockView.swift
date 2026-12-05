@@ -128,9 +128,10 @@ struct FPSUnlockView: View {
             if !riskBannerHidden {
                 Section {
                     riskBanner
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
             }
 
             Section("fpsUnlock.section.general") {
@@ -250,6 +251,7 @@ struct FPSUnlockView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.orange.opacity(0.11))
         )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func monitorStatus() async {

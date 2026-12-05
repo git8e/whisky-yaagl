@@ -181,43 +181,11 @@ public enum HK4ePatch {
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
 
-        // Write the current FPS settings before launch. The helper itself is
-        // started only after the game window appears: adding a helper process
-        // during Genshin's early startup makes its protection terminate the
-        // game with exit code 5.
+        // Write the current FPS settings before launch and start the host-side
+        // monitor. The helper itself is started only after the real game
+        // process appears: adding a helper process during Genshin's early
+        // startup makes its protection terminate the game with exit code 5.
         HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
-
-        let launchBottle = bottle
-        // This task deliberately outlives the launch call. Wine's direct child
-        // can exit while the game keeps running, and cancelling here used to
-        // prevent the helper from ever starting.
-        _ = Task.detached(priority: .utility) {
-            let deadline = Date().addingTimeInterval(180)
-            var gameSeenAt: Date?
-            while !Task.isCancelled && Date() < deadline {
-                if HK4eFPSUnlock.isGameProcessRunning() {
-                    if gameSeenAt == nil {
-                        gameSeenAt = Date()
-                    }
-                    if let gameSeenAt,
-                       Date().timeIntervalSince(gameSeenAt) >= 15 {
-                        break
-                    }
-                } else {
-                    gameSeenAt = nil
-                }
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-            }
-
-            guard let gameSeenAt,
-                  Date().timeIntervalSince(gameSeenAt) >= 15,
-                  !Task.isCancelled,
-                  launchBottle.settings.hk4eFPSUnlockEnabled,
-                  HK4eFPSUnlock.isGameProcessRunning() else {
-                return
-            }
-            HK4eFPSUnlock.startHelperIfNeeded(bottle: launchBottle)
-        }
 
         var exitCode: Int32 = 0
         var beacon: WineLaunchBundle?
