@@ -126,13 +126,16 @@ struct FPSUnlockView: View {
     var body: some View {
         Form {
             if !riskBannerHidden {
-                // Render the warning as a section header. A normal Form row
-                // puts the banner inside the section's own rounded card, which
-                // makes the inner and outer corner radii visibly different.
+                // The warning is a section header so it never gets wrapped in
+                // the section's own card. A header is inset by 10 points on
+                // each side; cancel that inset so the warning aligns exactly
+                // with the cards below it.
                 Section {
                     EmptyView()
                 } header: {
                     riskBanner
+                        .padding(.horizontal, -10)
+                        .padding(.bottom, 26)
                 }
             }
 
@@ -222,38 +225,48 @@ struct FPSUnlockView: View {
     }
 
     private var riskBanner: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.title2)
-                .foregroundStyle(.orange)
-                .frame(width: 26)
+        ZStack(alignment: .topTrailing) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.orange)
+                    .frame(width: 36, height: 36)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("fpsUnlock.risk.title")
-                    .font(.headline)
-                Text("fpsUnlock.risk.detail")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("fpsUnlock.risk.title")
+                        .font(.headline)
+                    Text("fpsUnlock.risk.detail")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 24)
             }
-
-            Spacer(minLength: 12)
 
             Button {
                 withAnimation(.whiskyDefault) {
                     riskBannerHidden = true
                 }
             } label: {
-                Label("fpsUnlock.risk.hide", systemImage: "xmark")
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .offset(x: 7, y: -7)
+            .help(Text("fpsUnlock.risk.hide"))
+            .accessibilityLabel(Text("fpsUnlock.risk.hide"))
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.orange.opacity(0.11))
         )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private func monitorStatus() async {

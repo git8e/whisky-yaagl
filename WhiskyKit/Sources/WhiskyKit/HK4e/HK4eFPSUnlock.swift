@@ -152,30 +152,26 @@ public enum HK4eFPSUnlock {
     public static func isGameProcessRunning() -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/ps")
-        process.arguments = ["-axo", "command"]
+        // `comm` is the executable name only. It keeps the output small and
+        // avoids matching `steam.exe` just because its arguments contain the
+        // game path.
+        process.arguments = ["-axo", "comm"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
-            process.waitUntilExit()
+            // Drain the pipe before waiting. `ps` output can exceed the pipe
+            // buffer, and waiting first deadlocks the monitor forever.
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
             guard let output = String(data: data, encoding: .utf8) else {
                 return false
             }
-            for line in output.split(separator: "\n") {
+            return output.split(separator: "\n").contains { line in
                 let command = line.lowercased()
-                // `steam.exe` receives the game path as an argument, so its
-                // command line contains `GenshinImpact.exe` too. Only count
-                // the actual game process.
-                if command.contains("steam.exe") {
-                    continue
-                }
-                if command.contains("genshinimpact.exe") || command.contains("yuanshen.exe") {
-                    return true
-                }
+                return command.contains("genshinimpact.exe") || command.contains("yuanshen.exe")
             }
-            return false
         } catch {
             return false
         }
