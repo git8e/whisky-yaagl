@@ -26,6 +26,7 @@ enum BottleStage {
     case programs
     case processes
     case keyMacros
+    case fpsUnlock
 }
 
 struct BottleView: View {
@@ -35,6 +36,7 @@ struct BottleView: View {
     @State private var showWinetricksSheet: Bool = false
     @State private var hoYoPlayInfo: HoYoPlayContent? = LauncherContent.hoyoPlay
     @State private var hoYoPlayInstalled = false
+    @State private var steamInstalled = false
 
     private let gridLayout = [
         GridItem(
@@ -67,6 +69,11 @@ struct BottleView: View {
                                     refreshHoYoPlayInstalledState()
                                 }
                             }
+                            if !steamInstalled {
+                                SteamInstallPinView(bottle: bottle) {
+                                    refreshSteamInstalledState()
+                                }
+                            }
                             PinAddView(bottle: bottle)
                         }
                         // Finder's icon view starts 6 pt from the content edge
@@ -81,6 +88,9 @@ struct BottleView: View {
                         Form {
                             sidebarLink("tab.programs", systemImage: "list.bullet", stage: .programs)
                             sidebarLink("tab.config", systemImage: "gearshape", stage: .config)
+                            if bottle.settings.gamePreset == .hk4e {
+                                sidebarLink("fpsUnlock.title", systemImage: "speedometer", stage: .fpsUnlock)
+                            }
                             sidebarLink("keyMacros.title", systemImage: "keyboard", stage: .keyMacros)
 //                            NavigationLink(value: BottleStage.processes) {
 //                                Label("tab.processes", systemImage: "hockey.puck.circle")
@@ -158,13 +168,22 @@ struct BottleView: View {
             .onAppear {
                 bottle.refreshProgramsAndPinsFromDisk()
                 refreshHoYoPlayInstalledState()
+                refreshSteamInstalledState()
+                if bottle.settings.gamePreset == .hk4e {
+                    // Resume the host-side monitor after an app restart. It
+                    // only starts the helper once the game process is present.
+                    HK4eFPSUnlock.applyConfiguration(bottle: bottle)
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 // HoYoPlay can finish installing or launching a game while
                 // Whisky is in the background. Re-scan on return so the game
                 // is adopted and pinned for a direct, patched launch.
-                if hoYoPlayInstalled {
+                if hoYoPlayInstalled || !steamInstalled {
                     bottle.refreshProgramsAndPinsFromDisk()
+                }
+                if !steamInstalled {
+                    refreshSteamInstalledState()
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: HoYoPlayLaunch.launcherDidCloseNotification)) { _ in
@@ -179,6 +198,7 @@ struct BottleView: View {
                 await LauncherContent.refreshIfNeeded()
                 hoYoPlayInfo = LauncherContent.hoyoPlay
                 refreshHoYoPlayInstalledState()
+                refreshSteamInstalledState()
             }
             .disabled(!bottle.isAvailable)
             .navigationTitle(bottle.settings.name)
@@ -188,11 +208,13 @@ struct BottleView: View {
             .onChange(of: bottle.settings) { oldValue, newValue in
                 guard oldValue != newValue else { return }
                 refreshHoYoPlayInstalledState()
+                refreshSteamInstalledState()
                 // Trigger a reload
                 BottleVM.shared.bottles = BottleVM.shared.bottles
             }
             .onChange(of: bottle.programs) {
                 refreshHoYoPlayInstalledState()
+                refreshSteamInstalledState()
             }
             .navigationDestination(for: BottleStage.self) { stage in
                 switch stage {
@@ -206,6 +228,8 @@ struct BottleView: View {
                     RunningProcessesView(bottle: bottle)
                 case .keyMacros:
                     KeyMacroView(bottle: bottle)
+                case .fpsUnlock:
+                    FPSUnlockView(bottle: bottle)
                 }
             }
             .navigationDestination(for: Program.self) { program in
@@ -231,6 +255,14 @@ struct BottleView: View {
 
     private func refreshHoYoPlayInstalledState() {
         hoYoPlayInstalled = hoYoPlayInfo?.isInstalled(in: bottle) ?? false
+    }
+
+    @MainActor
+    private func refreshSteamInstalledState() {
+        steamInstalled = SteamInstall.isInstalled(in: bottle)
+        if steamInstalled {
+            SteamInstall.ensurePinned(in: bottle)
+        }
     }
 
     private var hasGameAssociation: Bool {

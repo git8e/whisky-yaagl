@@ -164,6 +164,7 @@ struct ProgramItemView: View {
             .buttonStyle(.plain)
             .foregroundColor(program.pinned ? .accentColor : .secondary)
             .opacity(program.pinned ? 1 : showButtons ? 1 : 0)
+            ProgramIconView(program: program, size: 18)
             Text(program.name)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if showButtons {

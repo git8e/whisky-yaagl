@@ -1,3 +1,21 @@
+//
+//  HoYoPlayInstallPinView.swift
+//  Whisky
+//
+//  This file is part of Whisky.
+//
+//  Whisky is free software: you can redistribute it and/or modify it under the terms
+//  of the GNU General Public License as published by the Free Software Foundation,
+//  either version 3 of the License, or (at your option) any later version.
+//
+//  Whisky is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+//  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//  See the GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License along with Whisky.
+//  If not, see https://www.gnu.org/licenses/.
+//
+
 import AppKit
 import SwiftUI
 import WhiskyKit
@@ -272,6 +290,214 @@ struct HoYoPlayInstallPinView: View {
         let resolvedInfo = info ?? self.info
         guard let url = resolvedInfo.manualDownloadURL else { return }
         NSWorkspace.shared.open(url)
+    }
+}
+
+struct SteamInstallPinView: View {
+    @ObservedObject var bottle: Bottle
+    let onInstallFinished: () -> Void
+
+    @State private var isWorking = false
+    @State private var progress: Double?
+    @State private var isRevealing = false
+    @State private var didFinishInstall = false
+    @State private var showInstallNotice = false
+
+    init(bottle: Bottle, onInstallFinished: @escaping () -> Void = {}) {
+        self.bottle = bottle
+        self.onInstallFinished = onInstallFinished
+    }
+
+    var body: some View {
+        Button {
+            guard !isWorking else { return }
+            showInstallNotice = true
+        } label: {
+            VStack(spacing: PinLayout.iconLabelSpacing) {
+                ZStack {
+                    Image("SteamIcon")
+                        .renderingMode(.template)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundStyle(.primary)
+                        .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
+
+                    if isWorking {
+                        IOSInstallOverlay(progress: progress, isRevealing: isRevealing)
+                            .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
+                    }
+                }
+                .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
+                .overlay(alignment: .topTrailing) {
+                    if !isWorking && !didFinishInstall {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .resizable()
+                            .foregroundColor(.accentColor)
+                            .frame(width: 20, height: 20)
+                            .padding(.top, 2)
+                            .padding(.trailing, 2)
+                    }
+                }
+                Text("steam.install")
+                    .font(PinLayout.labelFont)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: PinLayout.labelWidth)
+                    .help(String(localized: "steam.install"))
+            }
+            .frame(width: PinLayout.cellWidth, height: PinLayout.cellHeight, alignment: .top)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(!isWorking)
+        .contextMenu {
+            Button("steam.openWebsite", systemImage: "safari") {
+                NSWorkspace.shared.open(SteamInstall.manualDownloadURL)
+            }
+            .labelStyle(.titleAndIcon)
+        }
+        .alert(
+            String(localized: "steam.install.notice.title"),
+            isPresented: $showInstallNotice
+        ) {
+            Button(String(localized: "button.cancel"), role: .cancel) { }
+            Button(String(localized: "steam.install.notice.continue")) {
+                installSteam()
+            }
+        } message: {
+            Text(String(localized: "steam.install.notice.message"))
+        }
+    }
+
+    @MainActor
+    private func installSteam() {
+        guard !isWorking else { return }
+
+        Task(priority: .userInitiated) {
+            await MainActor.run {
+                isWorking = true
+                progress = 0
+                isRevealing = false
+                didFinishInstall = false
+            }
+
+            do {
+                let localInstallerURL = try installerDestination(for: SteamInstall.installerURL)
+                defer {
+                    try? FileManager.default.removeItem(at: localInstallerURL)
+                }
+
+                do {
+                    try await RemoteDownloader.downloadOnce(
+                        url: SteamInstall.installerURL,
+                        destination: localInstallerURL,
+                        progress: { fraction in
+                            Task { @MainActor in
+                                progress = fraction
+                            }
+                        }
+                    )
+                } catch {
+                    try await RemoteDownloader.downloadOnce(
+                        url: SteamInstall.fallbackInstallerURL,
+                        destination: localInstallerURL,
+                        progress: { fraction in
+                            Task { @MainActor in
+                                progress = fraction
+                            }
+                        }
+                    )
+                }
+
+                await MainActor.run {
+                    progress = 1
+                }
+
+                // SteamSetup is an NSIS installer and supports `/S` for a
+                // silent install. Keep `/wait` so the pin only starts looking
+                // for steam.exe after the installer has finished.
+                _ = try await Wine.runWine(
+                    ["start", "/wait", "/unix", localInstallerURL.path(percentEncoded: false), "/S"],
+                    bottle: bottle
+                )
+
+                let installed = await waitForSteamInstall()
+
+                if installed {
+                    await MainActor.run {
+                        bottle.refreshProgramsAndPinsFromDisk()
+                        SteamInstall.ensurePinned(in: bottle)
+                        didFinishInstall = true
+                        isRevealing = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.58) {
+                            onInstallFinished()
+                            isWorking = false
+                            isRevealing = false
+                        }
+                    }
+                } else {
+                    await MainActor.run {
+                        isWorking = false
+                        progress = nil
+                        isRevealing = false
+                        showManualInstallAlert(
+                            reason: String(localized: "steam.install.notFound")
+                        )
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    isWorking = false
+                    progress = nil
+                    isRevealing = false
+                    showManualInstallAlert(reason: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func waitForSteamInstall() async -> Bool {
+        for attempt in 0..<30 {
+            let installed = await MainActor.run {
+                bottle.refreshProgramsAndPinsFromDisk()
+                return SteamInstall.isInstalled(in: bottle)
+            }
+            if installed {
+                return true
+            }
+            if attempt < 29 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        return false
+    }
+
+    private func installerDestination(for remoteURL: URL) throws -> URL {
+        let folder = WhiskyWineInstaller.applicationFolder
+            .appending(path: "Downloads", directoryHint: .isDirectory)
+            .appending(path: "Installers", directoryHint: .isDirectory)
+        if !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        return folder.appending(path: remoteURL.lastPathComponent, directoryHint: .notDirectory)
+    }
+
+    @MainActor
+    private func showManualInstallAlert(reason: String) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "steam.install.failed.title")
+        alert.informativeText = String(
+            format: String(localized: "steam.install.failed.message"),
+            reason
+        )
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: String(localized: "steam.openWebsite"))
+        alert.addButton(withTitle: String(localized: "button.ok"))
+
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(SteamInstall.manualDownloadURL)
+        }
     }
 }
 

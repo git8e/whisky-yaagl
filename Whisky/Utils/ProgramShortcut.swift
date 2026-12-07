@@ -72,7 +72,8 @@ class ProgramShortcut {
                                                        scale: 2.0,
                                                        representationTypes: .thumbnail)
             let thumbnail = try await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
-            NSWorkspace.shared.setIcon(thumbnail.nsImage,
+            let icon = AppIconTemplate.templated(thumbnail.nsImage) ?? thumbnail.nsImage
+            NSWorkspace.shared.setIcon(icon,
                                        forFile: app.path(percentEncoded: false),
                                        options: NSWorkspace.IconCreationOptions())
             NSWorkspace.shared.activateFileViewerSelecting([app])

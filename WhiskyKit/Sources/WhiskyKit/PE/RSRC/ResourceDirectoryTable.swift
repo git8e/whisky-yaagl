@@ -30,6 +30,10 @@ public struct ResourceDirectoryTable: Hashable, Equatable {
     public let numberOfNameEntries: UInt16
     public let numberOfIdEntries: UInt16
 
+    /// The resource ID of this table when it was reached from a parent table.
+    /// The root table has no identifier.
+    public let identifier: UInt32?
+
     public let subtables: [ResourceDirectoryTable]
     public let entries: [ResourceDataEntry]
 
@@ -40,7 +44,13 @@ public struct ResourceDirectoryTable: Hashable, Equatable {
     ///   - pointerToRawData: The offset to the Resource Directory Table in the file handle.
     ///   - types: Only read entrys of the given types. Only applies to the root table. Defaults to `nil`.
     init(handle: FileHandle, pointerToRawData: UInt64, types: [ResourceType]?) {
-        self.init(handle: handle, pointerToRawData: pointerToRawData, offset: 0, types: types)
+        self.init(
+            handle: handle,
+            pointerToRawData: pointerToRawData,
+            offset: 0,
+            types: types,
+            identifier: nil
+        )
     }
 
     /// Read the Resource Directory Table
@@ -55,8 +65,10 @@ public struct ResourceDirectoryTable: Hashable, Equatable {
         handle: FileHandle,
         pointerToRawData: UInt64,
         offset initialOffset: UInt64,
-        types: [ResourceType]? = nil
+        types: [ResourceType]? = nil,
+        identifier: UInt32? = nil
     ) {
+        self.identifier = identifier
         var offset = pointerToRawData + initialOffset
         self.characteristics = handle.extract(UInt32.self, offset: offset) ?? 0
         offset += 4
@@ -99,7 +111,8 @@ public struct ResourceDirectoryTable: Hashable, Equatable {
                 let subtable = ResourceDirectoryTable(
                     handle: handle,
                     pointerToRawData: pointerToRawData,
-                    offset: UInt64(directoryEntry.offset)
+                    offset: UInt64(directoryEntry.offset),
+                    identifier: directoryEntry.identifier
                 )
                 subtables.append(subtable)
             } else if let entry = ResourceDataEntry(

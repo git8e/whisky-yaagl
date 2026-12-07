@@ -35,6 +35,43 @@ enum PinLayout {
     static let labelFont: Font = .system(size: 12)
 }
 
+/// Resolves the icon shown for a program in the main-window grid and the
+/// Installed Programs list. Installed programs use the icon embedded in their
+/// executable, matching the shortcut icon the installer creates on the Windows
+/// desktop; bundled assets are only used by the pre-install action pins.
+enum ProgramIcon {
+    static func image(for program: Program) -> Image? {
+        guard let icon = program.peFile?.bestIcon() else { return nil }
+        let templated = AppIconTemplate.templated(icon) ?? icon
+        return Image(nsImage: templated)
+    }
+}
+
+struct ProgramIconView: View {
+    @ObservedObject var program: Program
+    var size: CGFloat
+    @State private var image: Image?
+
+    var body: some View {
+        Group {
+            if let image {
+                image
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: size, height: size)
+        .task {
+            let program = self.program
+            image = await Task.detached {
+                ProgramIcon.image(for: program)
+            }.value
+        }
+    }
+}
+
 struct PinView: View {
     @ObservedObject var bottle: Bottle
     @ObservedObject var program: Program
@@ -57,13 +94,23 @@ struct PinView: View {
                     if let image = image {
                         image
                             .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            // Windows icons already reserve the template
+                            // inset, so they use the full 64 pt slot.
+                            .frame(
+                                width: PinLayout.iconSize,
+                                height: PinLayout.iconSize
+                            )
                     } else {
                         Image(systemName: "app.dashed")
                             .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(
+                                width: PinLayout.iconContentSize,
+                                height: PinLayout.iconContentSize
+                            )
                     }
                 }
-                .aspectRatio(contentMode: .fit)
-                .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
                 .scaleEffect(opening ? 1.8 : 1)
                 .opacity(opening ? 0 : 1)
 
@@ -114,10 +161,9 @@ struct PinView: View {
         }
         .task {
             name = pin.name
-            guard let peFile = program.peFile else { return }
+            let program = self.program
             let task = Task.detached {
-                guard let image = peFile.bestIcon() else { return nil as Image? }
-                return Image(nsImage: image)
+                ProgramIcon.image(for: program)
             }
             self.image = await task.value
         }

@@ -39,7 +39,7 @@ public struct WineLaunchBundle {
     private static let helperName = "WhiskyCmd"
     private static let launcherName = "launcher"
     private static let bundlePrefix = "com.github.git8e.whisky-yaagl.launch."
-    private static let bundleRevision = "v5"
+    private static let bundleRevision = "v6"
     private static let watchTimeout = 45
 
     /// Directory for the beacon's control files. It is deliberately a sibling
@@ -325,6 +325,7 @@ public struct WineLaunchBundle {
               let source = cgImage(from: icon) else {
             return copyApplicationIcon(to: resourcesURL, fileManager: fileManager)
         }
+        let templateSource = AppIconTemplate.templated(source) ?? source
 
         let iconsetURL = resourcesURL.appending(
             path: "AppIcon.iconset",
@@ -359,7 +360,7 @@ public struct WineLaunchBundle {
             ]
             for variant in variants {
                 try writePNG(
-                    source,
+                    templateSource,
                     pixels: variant.pixels,
                     to: iconsetURL.appending(path: variant.name)
                 )

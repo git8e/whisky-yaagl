@@ -115,7 +115,10 @@ struct ProgramView: View {
         .animation(.whiskyDefault, value: configSectionExpanded)
         .animation(.whiskyDefault, value: envArgsSectionExpanded)
         .task {
-            if let fetchedImage = program.peFile?.bestIcon() { self.cachedIconImage = Image(nsImage: fetchedImage) }
+            let program = self.program
+            self.cachedIconImage = await Task.detached {
+                ProgramIcon.image(for: program)
+            }.value
         }
     }
 }

@@ -150,13 +150,20 @@ public struct PEFile: Hashable, Equatable, Sendable {
         let bitCount: UInt16
     }
 
+    private struct IconGroupMember {
+        let iconID: UInt32
+    }
+
     /// The best icon for this executable
     /// - Returns: An `NSImage` if there is a renderable icon in the resource directory table
     ///
-    /// Windows executable icons are `RT_ICON` resources. Rather than rendering
-    /// the different DIB layouts ourselves, assemble the resources into an ICO
-    /// file and let ImageIO decode it. This also handles indexed, 16-bit, PNG
-    /// and 32-bit icons, which all appear in real Windows programs.
+    /// Windows executable icons are `RT_ICON` resources grouped by an
+    /// `RT_GROUP_ICON` resource. Only the executable's primary icon group is
+    /// used: reading every `RT_ICON` in the file can pick up unrelated artwork
+    /// such as Steam's microphone status badge. Rather than rendering the
+    /// different DIB layouts ourselves, assemble the group's resources into an
+    /// ICO file and let ImageIO decode it. This also handles indexed, 16-bit,
+    /// PNG and 32-bit icons, which all appear in real Windows programs.
     public func bestIcon() -> NSImage? {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
             return nil
@@ -165,8 +172,14 @@ public struct PEFile: Hashable, Equatable, Sendable {
             try? handle.close()
         }
 
-        guard let rsrc = rsrc(handle: handle, types: [.icon]) else { return nil }
-        let icons = rsrc.allEntries.compactMap { entry -> IconResource? in
+        guard let iconTable = rsrc(handle: handle, types: [.icon]) else { return nil }
+        let groupTable = rsrc(handle: handle, types: [.groupIcon])
+
+        let icons = groupIconResources(
+            groupTable: groupTable,
+            iconTable: iconTable,
+            handle: handle
+        ) ?? iconTable.allEntries.compactMap { entry -> IconResource? in
             guard let offset = entry.resolveRVA(sections: sections),
                   entry.size > 0,
                   entry.size < 16 * 1024 * 1024 else {
@@ -192,6 +205,80 @@ public struct PEFile: Hashable, Equatable, Sendable {
             }
         }
         return nil
+    }
+
+    /// Reads the executable's primary icon group, which is the group with the
+    /// lowest resource ID (normally `1` or `101`). Explorer uses the same group
+    /// for the program's shortcut and file icon.
+    private func groupIconResources(
+        groupTable: ResourceDirectoryTable?,
+        iconTable: ResourceDirectoryTable,
+        handle: FileHandle
+    ) -> [IconResource]? {
+        guard let groupTable else { return nil }
+
+        let groups = groupTable.subtables
+            .flatMap(\.subtables)
+            .filter { !$0.entries.isEmpty }
+            .sorted { ($0.identifier ?? .max) < ($1.identifier ?? .max) }
+
+        for group in groups {
+            guard let entry = group.entries.first,
+                  let offset = entry.resolveRVA(sections: sections),
+                  entry.size >= 6,
+                  entry.size < 1024 * 1024,
+                  (try? handle.seek(toOffset: UInt64(offset))) != nil,
+                  let data = try? handle.read(upToCount: Int(entry.size)),
+                  data.count == Int(entry.size),
+                  let members = iconGroupMembers(from: data) else {
+                continue
+            }
+
+            var iconsByID: [UInt32: ResourceDataEntry] = [:]
+            for table in iconTable.subtables.flatMap(\.subtables) {
+                guard let id = table.identifier, let dataEntry = table.entries.first else {
+                    continue
+                }
+                iconsByID[id] = dataEntry
+            }
+
+            let icons: [IconResource] = members.compactMap { member in
+                guard let dataEntry = iconsByID[member.iconID],
+                      let iconOffset = dataEntry.resolveRVA(sections: sections),
+                      dataEntry.size > 0,
+                      dataEntry.size < 16 * 1024 * 1024,
+                      (try? handle.seek(toOffset: UInt64(iconOffset))) != nil,
+                      let iconData = try? handle.read(upToCount: Int(dataEntry.size)),
+                      let icon = iconResource(from: iconData) else {
+                    return nil
+                }
+                return icon
+            }
+
+            if !icons.isEmpty {
+                return icons
+            }
+        }
+
+        return nil
+    }
+
+    private func iconGroupMembers(from data: Data) -> [IconGroupMember]? {
+        guard data.count >= 6 else { return nil }
+        let reserved = readUInt16LE(data, offset: 0)
+        let type = readUInt16LE(data, offset: 2)
+        let count = Int(readUInt16LE(data, offset: 4))
+        guard reserved == 0, type == 1, count > 0 else { return nil }
+
+        var members: [IconGroupMember] = []
+        var offset = 6
+        for _ in 0..<count {
+            guard offset + 14 <= data.count else { return nil }
+            let iconID = UInt32(readUInt16LE(data, offset: offset + 12))
+            members.append(IconGroupMember(iconID: iconID))
+            offset += 14
+        }
+        return members
     }
 
     private func iconResource(from data: Data) -> IconResource? {

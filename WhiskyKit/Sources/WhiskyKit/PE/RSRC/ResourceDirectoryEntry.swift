@@ -24,11 +24,15 @@ import Foundation
 public enum ResourceDirectoryEntry {
     public struct ID { // swiftlint:disable:this type_name
         public let type: ResourceType
+        /// The numeric identifier: a resource type at the root table, or a
+        /// resource ID in a subtable.
+        public let identifier: UInt32
         private let rawOffset: UInt32
 
         init(handle: FileHandle, offset: UInt64) {
             var offset = offset
             let rawType = handle.extract(UInt32.self, offset: offset) ?? 0
+            self.identifier = rawType
             self.type = ResourceType(rawValue: rawType) ?? .unknown
             offset += 4
             self.rawOffset = handle.extract(UInt32.self, offset: offset) ?? 0
