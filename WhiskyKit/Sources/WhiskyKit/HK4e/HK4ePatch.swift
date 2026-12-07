@@ -181,6 +181,12 @@ public enum HK4ePatch {
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
 
+        // Write the current FPS settings before launch and start the host-side
+        // monitor. The helper itself is started only after the real game
+        // process appears: adding a helper process during Genshin's early
+        // startup makes its protection terminate the game with exit code 5.
+        HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
+
         var exitCode: Int32 = 0
         var beacon: WineLaunchBundle?
         do {

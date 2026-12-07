@@ -176,6 +176,10 @@ public struct BottleHK4eConfig: Codable, Equatable {
     var dxvkInjectionEnabled: Bool = false
     var reshadeEnabled: Bool = false
 
+    var fpsUnlockEnabled: Bool = false
+    var fpsUnlockTarget: Int = 120
+    var fpsUnlockPowerSave: Bool = false
+
     public init() {}
 
     public init(from decoder: Decoder) throws {
@@ -196,6 +200,12 @@ public struct BottleHK4eConfig: Codable, Equatable {
         self.dxmtInjectionEnabled = try container.decodeIfPresent(Bool.self, forKey: .dxmtInjectionEnabled) ?? true
         self.dxvkInjectionEnabled = try container.decodeIfPresent(Bool.self, forKey: .dxvkInjectionEnabled) ?? false
         self.reshadeEnabled = try container.decodeIfPresent(Bool.self, forKey: .reshadeEnabled) ?? false
+        self.fpsUnlockEnabled = try container.decodeIfPresent(Bool.self, forKey: .fpsUnlockEnabled) ?? false
+        self.fpsUnlockTarget = min(
+            max(try container.decodeIfPresent(Int.self, forKey: .fpsUnlockTarget) ?? 120, 30),
+            240
+        )
+        self.fpsUnlockPowerSave = try container.decodeIfPresent(Bool.self, forKey: .fpsUnlockPowerSave) ?? false
     }
 }
 
@@ -515,6 +525,21 @@ public struct BottleSettings: Codable, Equatable {
     public var hk4eReshadeEnabled: Bool {
         get { return hk4eConfig.reshadeEnabled }
         set { hk4eConfig.reshadeEnabled = newValue }
+    }
+
+    public var hk4eFPSUnlockEnabled: Bool {
+        get { return hk4eConfig.fpsUnlockEnabled }
+        set { hk4eConfig.fpsUnlockEnabled = newValue }
+    }
+
+    public var hk4eFPSUnlockTarget: Int {
+        get { return hk4eConfig.fpsUnlockTarget }
+        set { hk4eConfig.fpsUnlockTarget = min(max(newValue, 30), 240) }
+    }
+
+    public var hk4eFPSUnlockPowerSave: Bool {
+        get { return hk4eConfig.fpsUnlockPowerSave }
+        set { hk4eConfig.fpsUnlockPowerSave = newValue }
     }
 
     public var hkrpgRegion: HKRPGGame.Region {

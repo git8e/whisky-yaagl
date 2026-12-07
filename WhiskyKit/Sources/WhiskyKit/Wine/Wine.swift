@@ -478,7 +478,13 @@ public class Wine {
                 try? FileManager.default.createDirectory(at: dxmtLogsRoot, withIntermediateDirectories: true)
             }
             result["DXMT_LOG_PATH"] = dxmtLogsRoot.path(percentEncoded: false)
-            result["DXMT_CONFIG"] = "d3d11.preferredMaxFrameRate=60;"
+            // DXMT applies its own D3D11 frame-rate cap. Keep the previous 60
+            // default unless the HK4e FPS unlock is enabled, in which case
+            // allow the full supported range so changing the target does not
+            // require restarting the game.
+            let dxmtMaxFrameRate = bottle.settings.gamePreset == .hk4e &&
+                bottle.settings.hk4eFPSUnlockEnabled ? 240 : 60
+            result["DXMT_CONFIG"] = "d3d11.preferredMaxFrameRate=\(dxmtMaxFrameRate);"
             // Keep DXMT config per-bottle to avoid cross-bottle side effects.
             result["DXMT_CONFIG_FILE"] = bottle.url.appending(path: "dxmt.conf").path(percentEncoded: false)
             // `atdec` (AudioToolbox AAC) only accepts raw AAC with a valid
@@ -507,9 +513,38 @@ public class Wine {
             }
         }
 
-        guard !environment.isEmpty else { return result }
+        guard !environment.isEmpty else {
+            addIconTemplateLibrary(to: &result)
+            return result
+        }
         result.merge(environment, uniquingKeysWith: { $1 })
+        addIconTemplateLibrary(to: &result)
         return result
+    }
+
+    /// Inject the Dock icon template into Wine's Cocoa processes. Wine replaces
+    /// its application icon after the window appears, so the launch beacon's
+    /// icon alone cannot control the final Dock tile.
+    private static func addIconTemplateLibrary(to environment: inout [String: String]) {
+        let candidates = [
+            Bundle.main.bundleURL
+                .appending(path: "Contents", directoryHint: .isDirectory)
+                .appending(path: "Resources", directoryHint: .isDirectory)
+                .appending(path: "WhiskyIconTemplate.dylib"),
+            Bundle.main.resourceURL?.appending(path: "WhiskyIconTemplate.dylib")
+        ].compactMap { $0 }
+        guard let library = candidates.first(where: {
+            FileManager.default.fileExists(atPath: $0.path(percentEncoded: false))
+        }) else {
+            return
+        }
+
+        let path = library.path(percentEncoded: false)
+        let key = "DYLD_INSERT_LIBRARIES"
+        let existing = environment[key] ?? ""
+        let entries = existing.split(separator: ":").map(String.init)
+        guard !entries.contains(path) else { return }
+        environment[key] = existing.isEmpty ? path : "\(path):\(existing)"
     }
 
     /// Construct an environment merging the bottle values with the given values
