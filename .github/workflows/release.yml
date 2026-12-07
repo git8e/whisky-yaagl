@@ -5,7 +5,7 @@ name: Release
 # tag to (re)build an existing release.
 #
 # If the repository has a code-signing certificate, the app and DMG are
-# signed. A Developer ID certificate can also be notarized; the stable local
+# signed. A Developer ID certificate can also be notarized; the stable
 # certificate keeps TCC permissions (Accessibility, Input Monitoring, ...)
 # across updates on machines that trust it. Without a certificate the workflow
 # falls back to an ad-hoc signature.
@@ -44,6 +44,12 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.inputs.tag || github.ref }}
+          submodules: recursive
+
+      - name: Fetch FPS unlock helper
+        run: |
+          set -euxo pipefail
+          Scripts/fetch_fps_unlock.sh
 
       - name: Select Xcode
         run: |
@@ -72,15 +78,15 @@ jobs:
             --derived-data "$RUNNER_TEMP/DerivedData" \
             --output "$RUNNER_TEMP/whisky-yaagl.app"
 
-      - name: Sign app with local identity
-        if: env.LOCAL_SIGN_IDENTITY != ''
+      - name: Sign app with stable identity
+        if: env.STABLE_SIGN_IDENTITY != ''
         run: |
           set -euxo pipefail
           APP="$RUNNER_TEMP/whisky-yaagl.app"
           /usr/bin/codesign \
             --force \
             --deep \
-            --sign "$LOCAL_SIGN_IDENTITY" \
+            --sign "$STABLE_SIGN_IDENTITY" \
             --keychain "$SIGNING_KEYCHAIN" \
             "$APP"
           /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
@@ -95,19 +101,19 @@ jobs:
           AUTHORITY="$(/usr/bin/codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
           if printf '%s' "$AUTHORITY" | grep -q '^Developer ID Application'; then
             SIGNED=1
-            LOCAL_SIGNED=0
-          elif [ -n "${LOCAL_SIGN_IDENTITY:-}" ] && [ "$AUTHORITY" = "$LOCAL_SIGN_IDENTITY" ]; then
+            STABLE_SIGNED=0
+          elif [ -n "${STABLE_SIGN_IDENTITY:-}" ] && [ "$AUTHORITY" = "$STABLE_SIGN_IDENTITY" ]; then
             SIGNED=0
-            LOCAL_SIGNED=1
+            STABLE_SIGNED=1
           else
             SIGNED=0
-            LOCAL_SIGNED=0
+            STABLE_SIGNED=0
           fi
           echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
           echo "SIGNED=$SIGNED" >> "$GITHUB_ENV"
-          echo "local_signed=$LOCAL_SIGNED" >> "$GITHUB_OUTPUT"
-          echo "LOCAL_SIGNED=$LOCAL_SIGNED" >> "$GITHUB_ENV"
-          echo "SIGNING_IDENTITY=${SIGN_IDENTITY:-${LOCAL_SIGN_IDENTITY:-}}" >> "$GITHUB_ENV"
+          echo "stable_signed=$STABLE_SIGNED" >> "$GITHUB_OUTPUT"
+          echo "STABLE_SIGNED=$STABLE_SIGNED" >> "$GITHUB_ENV"
+          echo "SIGNING_IDENTITY=${SIGN_IDENTITY:-${STABLE_SIGN_IDENTITY:-}}" >> "$GITHUB_ENV"
 
           # Notarization credentials are optional. Prefer an App Store Connect
           # API key when present; otherwise use an Apple ID app-specific
@@ -198,8 +204,8 @@ jobs:
             SIGNING_NOTE="Developer ID signed and notarized"
           elif [ "$SIGNED" = "1" ]; then
             SIGNING_NOTE="Developer ID signed (notarization skipped)"
-          elif [ "$LOCAL_SIGNED" = "1" ]; then
-            SIGNING_NOTE="signed with the stable local certificate (not Developer ID; not notarized)"
+          elif [ "$STABLE_SIGNED" = "1" ]; then
+            SIGNING_NOTE="signed with the stable certificate (not Developer ID; not notarized)"
           else
             SIGNING_NOTE="ad-hoc signed; macOS may require manual approval and may reset permissions after an update"
           fi
@@ -214,12 +220,12 @@ jobs:
             fi
             printf '\nValidation:\n'
             printf -- '- GitHub Actions macOS build passed (macOS 15, Release, %s)\n\n' "$SIGNING_NOTE"
-            if [ "$SIGNED" != "1" ] && [ "$LOCAL_SIGNED" != "1" ]; then
+            if [ "$SIGNED" != "1" ] && [ "$STABLE_SIGNED" != "1" ]; then
               printf '> This build is not signed. Configure the signing secrets in the repository to keep permissions across updates.\n\n'
             elif [ "$SIGNED" = "1" ] && [ "$NOTARIZED" != "1" ]; then
               printf '> This build is signed but was not notarized. macOS may still ask for approval on first launch.\n\n'
-            elif [ "$LOCAL_SIGNED" = "1" ]; then
-              printf '> This build is signed with the stable local certificate. TCC permissions survive updates on machines that trust that certificate; it is not notarized for distribution.\n\n'
+            elif [ "$STABLE_SIGNED" = "1" ]; then
+              printf '> This build is signed with the stable certificate. TCC permissions survive updates on machines that trust that certificate; it is not notarized for distribution.\n\n'
             fi
             printf 'SHA256:\n'
             printf -- '- %s: %s\n' "$(basename "$DMG")" "$(shasum -a 256 "$DMG" | awk '{print $1}')"

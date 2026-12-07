@@ -3,6 +3,11 @@ name: Build (macOS)
 on:
   workflow_dispatch:
   push:
+    paths-ignore:
+      - '**.md'
+      - 'images/**'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
 
 jobs:
   build:
@@ -15,6 +20,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Fetch FPS unlock helper
+        run: |
+          set -euxo pipefail
+          Scripts/fetch_fps_unlock.sh
 
       - name: Select Xcode
         run: |
@@ -43,15 +55,15 @@ jobs:
             --derived-data "$RUNNER_TEMP/DerivedData" \
             --output "$RUNNER_TEMP/whisky-yaagl.app"
 
-      - name: Sign app with local identity
-        if: env.LOCAL_SIGN_IDENTITY != ''
+      - name: Sign app with stable identity
+        if: env.STABLE_SIGN_IDENTITY != ''
         run: |
           set -euxo pipefail
           APP="$RUNNER_TEMP/whisky-yaagl.app"
           /usr/bin/codesign \
             --force \
             --deep \
-            --sign "$LOCAL_SIGN_IDENTITY" \
+            --sign "$STABLE_SIGN_IDENTITY" \
             --keychain "$SIGNING_KEYCHAIN" \
             "$APP"
           /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
@@ -70,7 +82,7 @@ jobs:
           APP="$RUNNER_TEMP/whisky-yaagl.app"
           VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
           Scripts/make_dmg.sh "$APP" "$VERSION"
-          SIGNING_IDENTITY="${SIGN_IDENTITY:-${LOCAL_SIGN_IDENTITY:-}}"
+          SIGNING_IDENTITY="${SIGN_IDENTITY:-${STABLE_SIGN_IDENTITY:-}}"
           if [ -n "$SIGNING_IDENTITY" ]; then
             /usr/bin/codesign \
               --force \

@@ -102,6 +102,9 @@ COMMON_ARGS=(
     -derivedDataPath "$DERIVED_DATA"
 )
 
+echo "==> Fetching FPS unlock helper"
+"$ROOT/Scripts/fetch_fps_unlock.sh"
+
 if [ "$IDENTITY" = "-" ]; then
     echo "==> No Developer ID identity found; building unsigned (ad-hoc fallback)"
     SKIP_SWIFTLINT="${SKIP_SWIFTLINT:-1}" xcodebuild \
@@ -138,6 +141,10 @@ if [ ! -d "$PRODUCT" ]; then
     echo "error: expected product not found: $PRODUCT" >&2
     exit 1
 fi
+
+echo "==> Building Dock icon template"
+"$ROOT/Scripts/build_icon_template.sh" \
+    "$PRODUCT/Contents/Resources/WhiskyIconTemplate.dylib"
 
 if [ "$BUILD_ONLY" = "1" ]; then
     echo "==> Built $PRODUCT"

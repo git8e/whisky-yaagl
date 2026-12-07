@@ -2,8 +2,8 @@
 #
 # Imports a base64-encoded code-signing certificate (.p12) into a temporary
 # keychain for CI. Developer ID identities are used by xcodebuild directly;
-# other identities (such as the local stable signing certificate) are exported
-# as LOCAL_SIGN_IDENTITY and applied after the build.
+# other identities (such as the stable signing certificate) are exported
+# as STABLE_SIGN_IDENTITY and applied after the build.
 #
 # Required environment:
 #   APPLE_CERTIFICATE_BASE64    base64 of the exported .p12
@@ -65,7 +65,7 @@ IDENTITY="$(
         | head -1
 )"
 if [ -z "$IDENTITY" ]; then
-    # Fall back to any code-signing identity. This is used by the stable local
+    # Fall back to any code-signing identity. This is used by the stable
     # certificate, which is applied with codesign after xcodebuild finishes.
     # Do not use -v here: a self-signed certificate is listed but not trusted
     # until the trust step below.
@@ -84,7 +84,7 @@ fi
 TEAM_ID="$(printf '%s' "$IDENTITY" | sed -n 's/.*(\([A-Z0-9]*\)).*/\1/p')"
 
 # codesign only accepts a trusted identity. Developer ID certificates are
-# already trusted; the stable local certificate is self-signed and needs to be
+# already trusted; the stable certificate is self-signed and needs to be
 # trusted in the ephemeral CI keychain. The runner has passwordless sudo.
 if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -F "$IDENTITY" >/dev/null; then
     echo "==> Trusting imported certificate for code signing"
@@ -111,7 +111,7 @@ if [ -n "${GITHUB_ENV:-}" ]; then
             echo "SIGN_IDENTITY=$IDENTITY"
             echo "DEVELOPMENT_TEAM=$TEAM_ID"
         else
-            echo "LOCAL_SIGN_IDENTITY=$IDENTITY"
+            echo "STABLE_SIGN_IDENTITY=$IDENTITY"
         fi
     } >> "$GITHUB_ENV"
 else
@@ -120,6 +120,6 @@ else
         echo "SIGN_IDENTITY=$IDENTITY"
         echo "DEVELOPMENT_TEAM=$TEAM_ID"
     else
-        echo "LOCAL_SIGN_IDENTITY=$IDENTITY"
+        echo "STABLE_SIGN_IDENTITY=$IDENTITY"
     fi
 fi
