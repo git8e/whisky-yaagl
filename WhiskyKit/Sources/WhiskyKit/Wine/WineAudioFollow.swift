@@ -13,24 +13,17 @@ import Foundation
 /// Injects `WhiskyAudioFollow.dylib` into the Wine process so a running game
 /// follows the macOS system default output device.
 ///
-/// The feature is disabled by default and has two independent gates:
-///
-/// - the per-bottle setting `audioFollowEnabled`, and
-/// - a global `WHISKY_AUDIO_FOLLOW=1` environment override for testing.
-///
-/// When it is off, or the dylib cannot be found, the Wine environment is left
-/// completely untouched. This is a deliberately conservative path so an
-/// unfinished shim can never break a normal launch.
+/// The feature is controlled by the per-bottle `audioFollowEnabled` setting and
+/// is off by default. When it is off, or the dylib cannot be found, the Wine
+/// environment is left completely untouched. This is a deliberately
+/// conservative path so an unfinished shim can never break a normal launch.
 public enum WineAudioFollow {
     static let dylibName = "WhiskyAudioFollow.dylib"
     private static let environmentKey = "DYLD_INSERT_LIBRARIES"
 
     /// Whether the helper should be injected for this bottle.
     public static func isEnabled(for bottle: Bottle?) -> Bool {
-        if let bottle, bottle.settings.audioFollowEnabled {
-            return true
-        }
-        return ProcessInfo.processInfo.environment["WHISKY_AUDIO_FOLLOW"] == "1"
+        bottle?.settings.audioFollowEnabled ?? false
     }
 
     /// The helper inside the app bundle, if it was built and shipped.
@@ -62,9 +55,8 @@ public enum WineAudioFollow {
         }
 
         environment[environmentKey] = existing.isEmpty ? path : "\(path):\(existing)"
-        environment["WHISKY_AUDIO_FOLLOW"] = "1"
 
-        // Pass the debug flag through so the shim can log to the Wine session
+        // Optional diagnostics: pass the debug flag through to the Wine session
         // log when the user starts the launcher with it set.
         if let debug = ProcessInfo.processInfo.environment["WHISKY_AUDIO_FOLLOW_DEBUG"],
            !debug.isEmpty,

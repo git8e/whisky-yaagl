@@ -630,6 +630,15 @@ struct ConfigView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
+                Toggle(
+                    "config.audioFollow",
+                    isOn: $bottle.settings.audioFollowEnabled
+                )
+
+                Text("config.audioFollow.description")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
                 Text("patchOptions.keepDefaultHint")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
