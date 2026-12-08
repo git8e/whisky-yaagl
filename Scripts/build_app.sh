@@ -146,6 +146,10 @@ echo "==> Building Dock icon template"
 "$ROOT/Scripts/build_icon_template.sh" \
     "$PRODUCT/Contents/Resources/WhiskyIconTemplate.dylib"
 
+echo "==> Building experimental audio-follow helper"
+"$ROOT/Scripts/build_audio_follow.sh" \
+    "$PRODUCT/Contents/Resources/WhiskyAudioFollow.dylib"
+
 if [ "$BUILD_ONLY" = "1" ]; then
     echo "==> Built $PRODUCT"
     exit 0
