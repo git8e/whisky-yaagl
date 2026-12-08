@@ -1,10 +1,10 @@
 # Third-Party Notices
 
-## Genshin FPS Unlocker
+## HK4e FPS Unlocker
 
 The frame-rate address resolution used by the bundled
 `hk4e-fps-unlock.exe` helper is derived from
-[34736384/genshin-fps-unlock](https://github.com/34736384/genshin-fps-unlock).
+[the original FPS unlock project](https://github.com/34736384/genshin-fps-unlock).
 
 MIT License
 

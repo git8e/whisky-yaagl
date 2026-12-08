@@ -43,7 +43,7 @@ macOS で Windows のゲームやアプリを実行するための、非公式�
 - Bottle ごとのキーマクロとマウスサイドボタントリガーをサポートします。
 - ゲーム内の映像・音声再生を改善する Bottle ごとの GStreamer メディアサポート。
 - 複数の Bottle/ゲームの同時実行、個別のプロキシ設定、APFS clone による複製をサポートします。
-- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-ja-dark.svg"><img src="images/game-1-ja.svg" width="52" height="24" align="top"></picture> の FPS 上限解除（プレビュー）:** 対応する OS/CN クライアントでのみ表示されます。`30 / 60 / 90 / 120 / 144 / 165 / 240` から選択するか、`30`〜`240` の任意の値を入力できます。オプションのバックグラウンドモードでは、クライアントがフォーカスを失うと 10 FPS に下がり、ヘルパーは機能が有効でクライアントが実行中のときだけ動作します。
+- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-ja-dark.svg"><img src="images/game-1-ja.svg" width="52" height="24" align="top"></picture> の FPS 上限解除（プレビュー）:** 対応する OS/CN クライアントのみに対応します。`30 / 60 / 90 / 120 / 144 / 165 / 240` から選択するか、`30`〜`240` の任意の値を入力できます。オプションのバックグラウンドモードでは、クライアントがフォーカスを失うと 10 FPS に下がり、ヘルパーは機能が有効でクライアントが実行中のときだけ動作します。
 
 ## システム要件
 

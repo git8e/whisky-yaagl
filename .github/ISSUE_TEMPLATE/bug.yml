@@ -41,9 +41,9 @@ body:
     attributes:
       label: Game / 游戏
       options:
-        - HK4e / Genshin Impact
-        - NAP / Zenless Zone Zero
-        - HKRPG / Honkai: Star Rail
+        - HK4e
+        - NAP
+        - HKRPG
         - Other / 其他
         - Not game-specific / 与具体游戏无关
     validations:

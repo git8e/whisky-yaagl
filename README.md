@@ -43,7 +43,7 @@ This project is actively maintained and works as of **December 2026**.
 - Per-bottle key macros with bindable mouse side-button triggers.
 - Per-bottle GStreamer media support for in-game video and audio.
 - Multiple bottles/games at once, separate proxy settings, and APFS clone duplication.
-- **FPS unlock for <picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-en-dark.svg"><img src="images/game-1-en.svg" width="113" height="24" align="top"></picture> (preview):** shown only for the supported OS/CN clients. Pick `30 / 60 / 90 / 120 / 144 / 165 / 240`, or type any value from `30` to `240`. Optional background mode drops to 10 FPS while the client is unfocused, and the helper runs only while the feature is enabled and the client is running.
+- **FPS unlock for <picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-en-dark.svg"><img src="images/game-1-en.svg" width="113" height="24" align="top"></picture> (preview):** works only with the supported OS/CN clients. Pick `30 / 60 / 90 / 120 / 144 / 165 / 240`, or type any value from `30` to `240`. Optional background mode drops to 10 FPS while the client is unfocused, and the helper runs only while the feature is enabled and the client is running.
 
 ## System Requirements
 

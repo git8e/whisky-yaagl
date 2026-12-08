@@ -43,7 +43,7 @@
 - 支持按容器隔离的按键宏，可绑定鼠标侧键触发。
 - 支持按容器配置 GStreamer 媒体，改善游戏内视频与音频播放。
 - 支持同时运行多个容器/游戏、单独代理设置和 APFS clone 快速复制。
-- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-zh-hans-dark.svg"><img src="images/game-1-zh-hans.svg" width="52" height="24" align="top"></picture> 解锁帧率（预览）**：仅对受支持的国服/国际服客户端显示。可从 `30 / 60 / 90 / 120 / 144 / 165 / 240` 中选择，也可直接输入 `30–240` 的自定义值；可选的背景降帧会在客户端失去焦点时降到 10 FPS，辅助进程仅在功能启用且客户端运行时工作。
+- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-zh-hans-dark.svg"><img src="images/game-1-zh-hans.svg" width="52" height="24" align="top"></picture> 解锁帧率（预览）**：仅支持对应的国际服/国服客户端。可从 `30 / 60 / 90 / 120 / 144 / 165 / 240` 中选择，也可直接输入 `30–240` 的自定义值；可选的背景降帧会在客户端失去焦点时降到 10 FPS，辅助进程仅在功能启用且客户端运行时工作。
 
 ## 系统要求
 
