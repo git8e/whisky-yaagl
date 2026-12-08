@@ -515,10 +515,12 @@ public class Wine {
 
         guard !environment.isEmpty else {
             addIconTemplateLibrary(to: &result)
+            WineAudioFollow.add(to: &result, bottle: bottle)
             return result
         }
         result.merge(environment, uniquingKeysWith: { $1 })
         addIconTemplateLibrary(to: &result)
+        WineAudioFollow.add(to: &result, bottle: bottle)
         return result
     }
 
