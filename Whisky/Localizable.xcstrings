@@ -3232,6 +3232,74 @@
         }
       }
     },
+    "config.audioFollow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow the system audio output"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムの音声出力に追従"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시스템 오디오 출력 따라가기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随系统音频输出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟隨系統音訊輸出"
+          }
+        }
+      }
+    },
+    "config.audioFollow.description" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimental. When the macOS default output device changes (headphones, AirPods, HDMI, ...) while a game is running, move the game's audio to the new device instead of leaving it on the old one until restart. Disabled by default; takes effect on the next launch."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実験的機能。ゲーム実行中に macOS のデフォルト出力デバイス（ヘッドホン、AirPods、HDMI など）を切り替えると、再起動するまで古いデバイスのままにせず、ゲームの音声を新しいデバイスへ自動で切り替えます。既定では無効で、次回のゲーム起動時に反映されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실험적 기능. 게임 실행 중 macOS 기본 출력 장치(헤드폰, AirPods, HDMI 등)를 바꾸면, 다시 시작할 때까지 이전 장치에 머무르지 않고 게임 소리를 새 장치로 자동 전환합니다. 기본적으로 꺼져 있으며 다음 게임 실행 시 적용됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实验性功能。游戏运行中切换 macOS 默认输出设备（耳机、AirPods、HDMI 等）时，将游戏声音自动切到新设备，而不是停留在旧设备直到重启。默认关闭，下次启动游戏时生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "實驗性功能。遊戲執行中切換 macOS 預設輸出裝置（耳機、AirPods、HDMI 等）時，將遊戲聲音自動切到新裝置，而不是停留在舊裝置直到重新啟動。預設關閉，下次啟動遊戲時生效。"
+          }
+        }
+      }
+    },
     "config.avx" : {
       "localizations" : {
         "ar" : {
