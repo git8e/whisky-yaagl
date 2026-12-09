@@ -60,6 +60,7 @@ struct BottleCreationView: View {
     @State private var initialNapLaunchFixBlockNetwork: Bool = true
     @State private var initialHKRPGLaunchFixBlockNetwork: Bool = false
     @State private var initialWinemacClipCursorResetFix: Bool = false
+    @State private var initialAudioFollow: Bool = false
     @State private var initialHK4eLeftCommandIsCtrl: Bool = false
     @State private var initialSteamPatch: Bool = true
     @State private var initialEnableHDR: Bool = false
@@ -192,6 +193,7 @@ struct BottleCreationView: View {
                             "config.winemacClipCursorResetFix",
                             isOn: $initialWinemacClipCursorResetFix
                         )
+                        Toggle("config.audioFollow", isOn: $initialAudioFollow)
 
                         Text("patchOptions.keepDefaultHint")
                             .font(.footnote)
@@ -490,6 +492,7 @@ struct BottleCreationView: View {
             initialHKRPGRegion: gameRegionPreset.hkrpgRegion,
             initialHKRPGLaunchFixBlockNetwork: hkrpgLaunchFixBlockNetwork,
             initialWinemacClipCursorResetFix: initialWinemacClipCursorResetFix,
+            initialAudioFollow: initialAudioFollow,
             initialProxyEnabled: initialProxyEnabled,
             initialProxyHost: initialProxyHost,
             initialProxyPort: initialProxyPort,
