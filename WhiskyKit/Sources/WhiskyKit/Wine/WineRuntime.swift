@@ -23,6 +23,20 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         case dxmt
     }
 
+    /// The DXMT build that Whisky should pair with a runtime.
+    public enum DXMTBuild: String, Hashable, Sendable, Codable {
+        /// Upstream DXMT 0.74 (dawn-signed builtin). Verified on signed
+        /// dawn-winery runtimes such as Wine 11.4.
+        case upstream074 = "upstream-0.74"
+        /// Upstream DXMT 0.80 (dawn-signed builtin). Pairs with Wine 11.8,
+        /// which bundles the matching 0.80 unix runtime.
+        case upstream080 = "upstream-0.80"
+        /// YAAGL's pinned DXMT commit (654f547), paired with YAAGL-patched Wine.
+        case yaagl654f547 = "yaagl-654f547"
+        /// The Wine archive already ships its own matched DXMT build.
+        case bundled
+    }
+
     public struct ArchiveLayout: Hashable, Sendable, Codable {
         public var winePathInArchive: String?
 
@@ -41,6 +55,14 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
     public var renderBackend: RenderBackend?
     public var archive: ArchiveLayout
     public var recommended: Bool
+    /// True when the Wine archive already ships its own DXMT build (for example
+    /// 3Shain 9.9). Such runtimes must not receive Whisky's standalone DXMT.
+    /// Optional so older cached manifests without the field still decode.
+    public var bundledDXMT: Bool?
+    /// Raw DXMT pairing advertised by the manifest. Kept as a string so an
+    /// unknown future build does not fail decoding of the whole manifest.
+    /// Use `resolvedDXMTBuild` for logic.
+    public var dxmtBuild: String?
 
     public init(
         id: String,
@@ -52,7 +74,9 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         sha256: String? = nil,
         renderBackend: RenderBackend? = nil,
         archive: ArchiveLayout,
-        recommended: Bool = false
+        recommended: Bool = false,
+        bundledDXMT: Bool? = nil,
+        dxmtBuild: String? = nil
     ) {
         self.id = id
         self.track = track
@@ -64,6 +88,19 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         self.renderBackend = renderBackend
         self.archive = archive
         self.recommended = recommended
+        self.bundledDXMT = bundledDXMT
+        self.dxmtBuild = dxmtBuild
+    }
+
+    /// Resolved DXMT build, taking the legacy `bundledDXMT` flag into account.
+    public var resolvedDXMTBuild: DXMTBuild? {
+        if let dxmtBuild {
+            return DXMTBuild(rawValue: dxmtBuild)
+        }
+        if bundledDXMT == true {
+            return .bundled
+        }
+        return nil
     }
 }
 
