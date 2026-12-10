@@ -17,7 +17,7 @@ public enum HK4eWineCertificates {
     // Certificate payload is bundled in the app resources. A remote fallback is kept for recovery.
     // Can be overridden via HK4E_WINE_INF_CERT_URL.
     private static let defaultCertURL = URL(
-        string: "https://raw.githubusercontent.com/git8e/whisky-yaagl/main/assets/wine_inf_cert_str.txt"
+        string: "https://raw.githubusercontent.com/git8e/whisky-yaagl/master/assets/wine_inf_cert_str.txt"
     )!
 
     public static func ensurePatched(runtimeRoot: URL) async throws {
