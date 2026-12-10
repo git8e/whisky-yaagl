@@ -62,8 +62,10 @@ public enum NAPPatch {
 
         let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId)
         let usesDXMT = (runtime?.renderBackend == .dxmt)
+        // Bundled-DXMT runtimes need no injection and skip the macdrv preflight.
+        let injectsDXMT = usesDXMT && HK4eDXMT.needsInjection(runtime: runtime)
 
-        if usesDXMT,
+        if injectsDXMT,
            !WineRuntimeManager.supportsDXMT(
                runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle)
            ) {
@@ -78,10 +80,13 @@ public enum NAPPatch {
             await NapWebviewFix.applyIfNeeded(bottle: bottle, region: region)
         }
 
-        if usesDXMT {
-            try? await NAPDXMT.ensureInstalled()
-            NAPDXMT.applyToRuntime(runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle))
-            try? NAPDXMT.applyToPrefix(prefixURL: bottle.url)
+        if injectsDXMT {
+            try? await NAPDXMT.ensureInstalled(runtime: runtime)
+            NAPDXMT.applyToRuntime(
+                runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle),
+                runtime: runtime
+            )
+            try? NAPDXMT.applyToPrefix(prefixURL: bottle.url, runtime: runtime)
         }
 
         var mergedEnv = environment

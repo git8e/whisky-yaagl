@@ -117,11 +117,14 @@ public enum HKRPGPatch {
         let runtimeId = bottle.settings.wineRuntimeId
         let runtime = WineRuntimes.runtime(id: runtimeId)
         let usesDXMT = (runtime?.renderBackend == .dxmt)
+        // Runtimes that ship their own matched DXMT (e.g. 3Shain 9.9) need no
+        // injection and must not be rejected by the macdrv preflight.
+        let injectsDXMT = usesDXMT && HK4eDXMT.needsInjection(runtime: runtime)
         let supportsPatching = (runtime != nil) && (runtimeId != WineRuntimes.whiskyDefaultId)
 
         try await WineRuntimeManager.ensureIsolatedRuntime(bottle: bottle, baseRuntimeId: runtimeId)
 
-        if usesDXMT,
+        if injectsDXMT,
            !WineRuntimeManager.supportsDXMT(
                runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle)
            ) {
@@ -137,10 +140,15 @@ public enum HKRPGPatch {
             // Mirrors YAAGL: set NV extension when using DXMT.
             try? await HKRPGTweaks.applyNVExtension(bottle: bottle)
 
-            // Ensure DXMT files are present and applied.
-            try? await HKRPGDXMT.ensureInstalled()
-            HKRPGDXMT.applyToRuntime(runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle))
-            try? HKRPGDXMT.applyToPrefix(prefixURL: prefixURL)
+            if injectsDXMT {
+                // Ensure the runtime-matched DXMT package is present and applied.
+                try? await HKRPGDXMT.ensureInstalled(runtime: runtime)
+                HKRPGDXMT.applyToRuntime(
+                    runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle),
+                    runtime: runtime
+                )
+                try? HKRPGDXMT.applyToPrefix(prefixURL: prefixURL, runtime: runtime)
+            }
         }
 
         let state: HKRPGPatchState?

@@ -102,7 +102,13 @@ public enum HK4ePatch {
 
         let runtimeId = bottle.settings.wineRuntimeId
         let runtime = WineRuntimes.runtime(id: runtimeId)
-        let usesDXMT = (runtime?.renderBackend == .dxmt) && bottle.settings.hk4eDXMTInjectionEnabled
+        // The runtime renders through DXMT at all (bundled or injected).
+        let runtimeUsesDXMT = runtime?.renderBackend == .dxmt
+        // Whether Whisky must inject its standalone DXMT package. Runtimes that
+        // already ship a matched DXMT build (e.g. 3Shain 9.9) are left as-is.
+        let usesDXMT = runtimeUsesDXMT
+            && bottle.settings.hk4eDXMTInjectionEnabled
+            && HK4eDXMT.needsInjection(runtime: runtime)
         let supportsHK4ePatching = (runtime != nil) && (runtimeId != WineRuntimes.whiskyDefaultId)
 
         // Ensure this bottle uses an isolated runtime copy.
@@ -124,11 +130,14 @@ public enum HK4ePatch {
             }
 
             if usesDXMT {
-                try await HK4eDXMT.ensureInstalled()
+                try await HK4eDXMT.ensureInstalled(runtime: runtime)
                 // Ensure per-bottle runtime exists before runtime-level patching.
                 try await WineRuntimeManager.ensureIsolatedRuntime(bottle: bottle, baseRuntimeId: runtimeId)
-                HK4eDXMT.applyToRuntime(runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle))
-                try? HK4eDXMT.applyToPrefix(prefixURL: prefixURL)
+                HK4eDXMT.applyToRuntime(
+                    runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle),
+                    runtime: runtime
+                )
+                try? HK4eDXMT.applyToPrefix(prefixURL: prefixURL, runtime: runtime)
             }
 
             if bottle.settings.hk4eSteamPatch {
@@ -159,9 +168,10 @@ public enum HK4ePatch {
         }
 
         var mergedEnv = environment
-        // Match YAAGL defaults.
-        if usesDXMT && HK4eDXMT.useNativeDlls() {
-            mergedEnv["WINEDLLOVERRIDES"] = "d3d11,dxgi=n,b"
+        if runtimeUsesDXMT {
+            // Match YAAGL: DXMT is patched into the runtime builtin directory,
+            // so let Wine resolve it by default instead of forcing native.
+            mergedEnv["WINEDLLOVERRIDES"] = ""
         }
 
         let work = try workDir(bottle: bottle)
