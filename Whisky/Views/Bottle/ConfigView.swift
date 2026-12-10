@@ -119,6 +119,12 @@ struct ConfigView: View {
             && WineRuntimeManager.supportsDXMT(runtimeId: runtimeId)
     }
 
+    /// The selected runtime already ships its own matched DXMT build, so there
+    /// is nothing for Whisky to inject (YAAGL-style pairing).
+    private var runtimeBundlesDXMT: Bool {
+        WineRuntimes.runtime(id: bottle.settings.wineRuntimeId)?.resolvedDXMTBuild == .bundled
+    }
+
     private var exeHintKey: LocalizedStringKey {
         switch gameRegionSelection.wrappedValue {
         case .hk4eOs:
@@ -506,23 +512,29 @@ struct ConfigView: View {
                             }
                         }
 
-                    if isDXMTRuntime {
+                    if isDXMTRuntime && !runtimeBundlesDXMT {
                         Toggle("hk4e.dxmtInjection", isOn: $bottle.settings.hk4eDXMTInjectionEnabled)
                             .disabled(!selectedRuntimeSupportsDXMT)
                             .onChange(of: bottle.settings.hk4eDXMTInjectionEnabled) { _, enabled in
                                 Task(priority: .userInitiated) {
-                                    if enabled {
-                                        try? await HK4eDXMT.ensureInstalled(progress: nil)
+                                    if enabled,
+                                       let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId),
+                                       HK4eDXMT.needsInjection(runtime: runtime),
+                                       WineRuntimeManager.supportsDXMT(runtimeId: runtime.id) {
+                                        try? await HK4eDXMT.ensureInstalled(runtime: runtime, progress: nil)
                                         do {
                                             try await WineRuntimeManager.ensureIsolatedRuntime(
                                                 bottle: bottle,
                                                 baseRuntimeId: bottle.settings.wineRuntimeId
                                             )
-                                            HK4eDXMT.applyToRuntime(runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle))
+                                            HK4eDXMT.applyToRuntime(
+                                                runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle),
+                                                runtime: runtime
+                                            )
                                         } catch {
                                             return
                                         }
-                                        try? HK4eDXMT.applyToPrefix(prefixURL: bottle.url)
+                                        try? HK4eDXMT.applyToPrefix(prefixURL: bottle.url, runtime: runtime)
                                     } else {
                                         HK4eDXMT.revertPrefix(prefixURL: bottle.url)
                                         let isolated = WineRuntimeManager.isolatedRuntimeRoot(bottleURL: bottle.url)

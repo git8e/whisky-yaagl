@@ -224,11 +224,15 @@ final class BottleVM: ObservableObject, @unchecked Sendable {
                         // Pre-configure HK4e-related patch dependencies so the bottle is ready before first launch.
                         if bottle.settings.hk4eDXMTInjectionEnabled,
                            let runtime = WineRuntimes.runtime(id: wineRuntimeId),
-                           runtime.renderBackend == .dxmt {
+                           HK4eDXMT.needsInjection(runtime: runtime),
+                           WineRuntimeManager.supportsDXMT(runtimeId: runtime.id) {
                             await MainActor.run { self.createBottleStatus = String(localized: "create.status.hk4e") }
-                            try await HK4eDXMT.ensureInstalled(progress: nil)
-                            HK4eDXMT.applyToRuntime(runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle))
-                            try? HK4eDXMT.applyToPrefix(prefixURL: newBottleDir)
+                            try await HK4eDXMT.ensureInstalled(runtime: runtime, progress: nil)
+                            HK4eDXMT.applyToRuntime(
+                                runtimeRoot: WineRuntimeManager.effectiveWineRoot(bottle: bottle),
+                                runtime: runtime
+                            )
+                            try? HK4eDXMT.applyToPrefix(prefixURL: newBottleDir, runtime: runtime)
                         }
 
                         if bottle.settings.hk4eSteamPatch {
