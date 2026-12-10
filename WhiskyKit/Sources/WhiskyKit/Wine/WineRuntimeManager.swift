@@ -58,7 +58,10 @@ public enum WineRuntimeManager {
     /// so DXMT cannot create a Metal view even though the runtime is labelled
     /// as a DXMT build.
     public static func supportsDXMT(runtimeId: String) -> Bool {
-        supportsDXMT(runtimeRoot: wineRoot(runtimeId: runtimeId))
+        // WhiskyWine is the stock compatibility track: it never carries a
+        // matching DXMT build and must not be injected with one.
+        guard runtimeId != WineRuntimes.whiskyDefaultId else { return false }
+        return supportsDXMT(runtimeRoot: wineRoot(runtimeId: runtimeId))
     }
 
     public static func supportsDXMT(runtimeRoot: URL) -> Bool {

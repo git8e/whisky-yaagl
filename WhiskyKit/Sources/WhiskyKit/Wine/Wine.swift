@@ -457,7 +457,10 @@ public class Wine {
 
     /// Whether the bottle's runtime uses DXMT for D3D translation.
     private static func usesDXMT(bottle: Bottle) -> Bool {
-        WineRuntimes.runtime(id: bottle.settings.wineRuntimeId)?.renderBackend == .dxmt
+        let runtimeId = bottle.settings.wineRuntimeId
+        // WhiskyWine is the compatibility fallback and is never a DXMT target.
+        guard runtimeId != WineRuntimes.whiskyDefaultId else { return false }
+        return WineRuntimes.runtime(id: runtimeId)?.renderBackend == .dxmt
     }
 
     /// Construct an environment merging the bottle values with the given values
@@ -470,7 +473,9 @@ public class Wine {
             "WINEDEBUG": "fixme-all",
             "GST_DEBUG": "1"
         ]
-        if let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId), runtime.renderBackend == .dxmt {
+        if bottle.settings.wineRuntimeId != WineRuntimes.whiskyDefaultId,
+           let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId),
+           runtime.renderBackend == .dxmt {
             // Keep DXMT logs out of Application Support (and out of the main session log folder).
             // DXMT writes its own log files; we place them under ~/Library/Logs/Whisky/DXMT.
             let dxmtLogsRoot = WhiskyPaths.logsRoot.appending(path: "DXMT", directoryHint: .isDirectory)
