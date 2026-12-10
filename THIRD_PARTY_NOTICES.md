@@ -54,3 +54,25 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Wine and DXMT
+
+Wine and DXMT are runtime downloads, not compiled into this application.
+Their provenance, patch requirements and version pinning are documented in
+[docs/WINE-CHAIN.md](docs/WINE-CHAIN.md).
+
+- Wine is licensed under the GNU Lesser General Public License v2.1 or later.
+  Third-party runtimes are built from [wine-mirror/wine](https://github.com/wine-mirror/wine)
+  using the public MacPorts recipes and patch set in
+  [riverfog7/macports-wine](https://github.com/riverfog7/macports-wine), and are
+  distributed by [yaagl/anime-game-wine](https://github.com/yaagl/anime-game-wine).
+  The Vintner runtime is built by this project from WineHQ sources with its own
+  documented patch set.
+- DXMT is licensed under the MIT License up to and including 0.80, and under the
+  GNU Lesser General Public License v2.1 or later from 0.81 onward. Its source is
+  [3Shain/dxmt](https://github.com/3Shain/dxmt); signed builds are distributed by
+  [dawn-winery/dawn-signed](https://github.com/dawn-winery/dawn-signed). The
+  Vintner runtime bundles the upstream 0.81 build.
+
+Corresponding source for the LGPL components is available at the upstream links
+above, at the exact revisions recorded in `wine-runtimes.json`.
