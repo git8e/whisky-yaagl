@@ -92,6 +92,13 @@ public actor WineGStreamer {
         isFrameworkValid(at: frameworkURL)
     }
 
+    /// Whether the runtime itself carries a complete GStreamer framework.
+    public static func hasBundledFramework(forRuntimeRoot root: URL) -> Bool {
+        isFrameworkValid(
+            at: root.appending(path: "lib/GStreamer.framework", directoryHint: .isDirectory)
+        )
+    }
+
     /// Download (once) and install the shared GStreamer framework.
     ///
     /// The package is verified against a pinned SHA-256 before extraction. The

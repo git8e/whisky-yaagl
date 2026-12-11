@@ -125,6 +125,14 @@ struct ConfigView: View {
         WineRuntimes.runtime(id: bottle.settings.wineRuntimeId)?.resolvedDXMTBuild == .bundled
     }
 
+    /// The selected runtime already contains a complete GStreamer framework;
+    /// the shared install and its per-bottle symlink are not needed.
+    private var runtimeBundlesGStreamer: Bool {
+        WineGStreamer.hasBundledFramework(
+            forRuntimeRoot: WineRuntimeManager.wineRoot(runtimeId: bottle.settings.wineRuntimeId)
+        )
+    }
+
     private var exeHintKey: LocalizedStringKey {
         switch gameRegionSelection.wrappedValue {
         case .hk4eOs:
@@ -204,15 +212,15 @@ struct ConfigView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                // GStreamer is shared by all runtimes, but each isolated
-                // runtime gets its own symlink/rpath patch (see WineGStreamer).
+                // Self-contained runtimes carry their own GStreamer framework.
+                // Older runtimes use the shared copy plus a per-bottle link.
                 SettingItemView(title: "GStreamer", loadingState: mediaSupportLoadingState) {
                     HStack(spacing: 8) {
-                        Text(mediaSupportVersion == WineGStreamer.frameworkVersion
+                        Text(runtimeBundlesGStreamer || mediaSupportVersion == WineGStreamer.frameworkVersion
                              ? String(localized: "runtime.status.installed")
                              : String(localized: "runtime.status.notInstalled"))
                             .foregroundStyle(.secondary)
-                        if mediaSupportVersion != WineGStreamer.frameworkVersion {
+                        if !runtimeBundlesGStreamer && mediaSupportVersion != WineGStreamer.frameworkVersion {
                             Button(String(localized: "runtime.setup.download")) {
                                 mediaSupportLoadingState = .modifying
                                 Task(priority: .userInitiated) {
