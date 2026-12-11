@@ -20,17 +20,13 @@ import Foundation
 import CryptoKit
 import os.log
 
-/// Installs a shared GStreamer framework and patches isolated Wine runtimes to
-/// use it.
+/// Provides GStreamer media support for isolated Wine runtimes.
 ///
-/// Wine's `winegstreamer.so` is built with a hard-coded
-/// `/Library/Frameworks/GStreamer.framework/Libraries` rpath. On machines
-/// without a system-wide GStreamer install that library cannot be loaded, so
-/// Wine's media foundation (and anything else using `winegstreamer`) is
-/// unavailable. This type mirrors the per-runtime DXMT injection: the base
-/// runtime is left untouched, while each bottle's isolated `WineRuntime` copy
-/// receives a symlink to the shared framework plus relative rpaths on
-/// `winegstreamer.so`.
+/// Newer runtimes bundle a complete `lib/GStreamer.framework`; those are used
+/// as-is and never replaced with a shared install. Older runtimes have no
+/// bundled framework, so this type installs a shared copy and patches each
+/// bottle's isolated runtime with a symlink and relative rpaths. The base
+/// runtime itself is only modified when the launcher creates an isolated copy.
 public actor WineGStreamer {
     public static let shared = WineGStreamer()
 
@@ -207,7 +203,14 @@ public actor WineGStreamer {
             return
         }
 
-        if Self.isFrameworkInstalled(), Self.installedFrameworkVersion() == Self.frameworkVersion {
+        let bundled = runtimeRoot.appending(
+            path: "lib/GStreamer.framework",
+            directoryHint: .isDirectory
+        )
+        if Self.isFrameworkValid(at: bundled) {
+            status?("Using bundled GStreamer media support")
+            progress?(1)
+        } else if Self.isFrameworkInstalled(), Self.installedFrameworkVersion() == Self.frameworkVersion {
             progress?(1)
         } else {
             status?("Installing GStreamer media support")
@@ -311,17 +314,22 @@ public actor WineGStreamer {
         Self.logger.info("Reverted GStreamer runtime patch: \(runtimeRoot.lastPathComponent, privacy: .public)")
     }
 
-    /// Environment variables that make the bundled framework and plugins
-    /// discoverable even if the relative rpath patch is unavailable (for
-    /// example when a base runtime is used directly).
+    /// Environment variables that make the runtime's bundled framework or the
+    /// shared fallback discoverable even if the relative rpath patch is
+    /// unavailable (for example when a base runtime is used directly).
     public static func environment(forRuntimeRoot root: URL) -> [String: String] {
         let runtimeFramework = root.appending(path: "lib/GStreamer.framework", directoryHint: .isDirectory)
-        // Prefer the shared framework (the same one the runtime symlink points
-        // at). This keeps the environment stable even if a runtime has a stale
-        // or dangling link.
-        let framework = fm.fileExists(atPath: frameworkURL.path(percentEncoded: false))
-            ? frameworkURL
-            : runtimeFramework
+        // A self-contained runtime must win over the shared install. Older
+        // runtimes have no framework of their own, so they keep using the
+        // shared copy.
+        let framework: URL
+        if isFrameworkValid(at: runtimeFramework) {
+            framework = runtimeFramework
+        } else if fm.fileExists(atPath: frameworkURL.path(percentEncoded: false)) {
+            framework = frameworkURL
+        } else {
+            framework = runtimeFramework
+        }
         let version10 = framework.appending(path: "Versions/1.0", directoryHint: .isDirectory)
         let lib = version10.appending(path: "lib", directoryHint: .isDirectory)
         let plugins = lib.appending(path: "gstreamer-1.0", directoryHint: .isDirectory)
@@ -449,9 +457,12 @@ public actor WineGStreamer {
             }
             try? fm.removeItem(at: link)
         } else if fm.fileExists(atPath: link.path(percentEncoded: false)) {
-            // A real framework can be present when an upstream pre-patched
-            // runtime served as the base. Replace it with the shared copy so
-            // every bottle does not carry its own ~350 MB framework.
+            // A self-contained runtime already carries a complete framework.
+            // Keep it: replacing it with a shared symlink would undo the
+            // runtime's portability. Only discard an incomplete real tree.
+            if isFrameworkValid(at: link) {
+                return
+            }
             try? fm.removeItem(at: link)
         }
 
