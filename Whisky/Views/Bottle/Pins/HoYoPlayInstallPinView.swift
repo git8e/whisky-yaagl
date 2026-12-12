@@ -154,8 +154,15 @@ struct HoYoPlayInstallPinView: View {
 
                 // Show the same bouncing Dock tile as a pinned program while
                 // the installer starts. Its name comes from the install pin,
-                // and the beacon exits when the installer window appears.
-                let beacon = WineLaunchBundle.launch(
+                // and the beacon exits when the installer window appears. New
+                // runtimes publish the Dock tile from Wine itself, so skip the
+                // beacon there to avoid a duplicate tile.
+                var installerEnvironment = HoYoPlayLaunch.installerEnvironment
+                let nativeDock = WineDockIcon.prepare(
+                    for: bottle,
+                    environment: &installerEnvironment
+                )
+                let beacon = nativeDock ? nil : WineLaunchBundle.launch(
                     for: localInstallerURL,
                     displayName: info.displayName,
                     icon: NSImage(named: "HoYoPlayIcon")
@@ -171,7 +178,7 @@ struct HoYoPlayInstallPinView: View {
                     try await Wine.runWine(
                         ["start", "/wait", "/unix", localInstallerURL.path(percentEncoded: false)],
                         bottle: bottle,
-                        environment: HoYoPlayLaunch.installerEnvironment
+                        environment: installerEnvironment
                     )
                 }
 
