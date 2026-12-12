@@ -162,6 +162,7 @@ struct HoYoPlayInstallPinView: View {
                     for: bottle,
                     environment: &installerEnvironment
                 )
+                let launchEnvironment = installerEnvironment
                 let beacon = nativeDock ? nil : WineLaunchBundle.launch(
                     for: localInstallerURL,
                     displayName: info.displayName,
@@ -178,7 +179,7 @@ struct HoYoPlayInstallPinView: View {
                     try await Wine.runWine(
                         ["start", "/wait", "/unix", localInstallerURL.path(percentEncoded: false)],
                         bottle: bottle,
-                        environment: installerEnvironment
+                        environment: launchEnvironment
                     )
                 }
 
