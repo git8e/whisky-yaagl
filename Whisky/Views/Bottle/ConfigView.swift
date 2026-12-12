@@ -49,6 +49,7 @@ struct ConfigView: View {
     @State private var dpiConfigLoadingState: LoadingState = .loading
     @State private var proxyLoadingState: LoadingState = .success
     @State private var dpiSheetPresented: Bool = false
+    @AppStorage("lastSelectedWineRuntimeId") private var lastSelectedWineRuntimeId: String = ""
     @AppStorage("wineSectionExpanded") private var wineSectionExpanded: Bool = true
     @AppStorage("dxvkSectionExpanded") private var dxvkSectionExpanded: Bool = true
     @AppStorage("metalSectionExpanded") private var metalSectionExpanded: Bool = true
@@ -188,6 +189,7 @@ struct ConfigView: View {
                                 await MainActor.run {
                                     runtimeWineVersion = version
                                     runtimeInstallLoadingState = .success
+                                    lastSelectedWineRuntimeId = newRuntimeId
                                 }
                             } catch {
                                 await MainActor.run {

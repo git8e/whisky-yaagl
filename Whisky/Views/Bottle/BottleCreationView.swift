@@ -30,6 +30,7 @@ struct BottleCreationView: View {
     @State private var newBottleVersion: WinVersion = .win10
     @State private var wineRuntimeId: String = WineRuntimes.defaultRuntimeId
     @State private var availableRuntimes: [WineRuntime] = WineRuntimes.all
+    @AppStorage("lastSelectedWineRuntimeId") private var lastSelectedWineRuntimeId: String = ""
     @State private var initialRetinaMode: Bool = false
 
     private enum GameRegionPreset: String, CaseIterable, Sendable {
@@ -140,6 +141,38 @@ struct BottleCreationView: View {
         case .hkrpgCn:
             return String(localized: "hkrpg.exeHint.cn")
         }
+    }
+
+    /// Pick an installed runtime for a new bottle. Prefer the runtime the user
+    /// selected most recently, then the catalog default, then the recommended
+    /// installed runtime. This avoids prompting for a download when the user
+    /// already installed a suitable runtime for another bottle.
+    private func preferredRuntimeId(from runtimes: [WineRuntime]) -> String {
+        if !lastSelectedWineRuntimeId.isEmpty,
+           runtimes.contains(where: { $0.id == lastSelectedWineRuntimeId }),
+           WineRuntimeManager.isInstalled(runtimeId: lastSelectedWineRuntimeId) {
+            return lastSelectedWineRuntimeId
+        }
+
+        let defaultRuntimeId = WineRuntimes.defaultRuntimeId
+        if runtimes.contains(where: { $0.id == defaultRuntimeId }),
+           WineRuntimeManager.isInstalled(runtimeId: defaultRuntimeId) {
+            return defaultRuntimeId
+        }
+
+        if let installedRecommended = runtimes.first(where: {
+            $0.recommended && WineRuntimeManager.isInstalled(runtimeId: $0.id)
+        }) {
+            return installedRecommended.id
+        }
+
+        if let installed = runtimes.first(where: {
+            WineRuntimeManager.isInstalled(runtimeId: $0.id)
+        }) {
+            return installed.id
+        }
+
+        return defaultRuntimeId
     }
 
     private func normalizeProxyFields() {
@@ -258,15 +291,17 @@ struct BottleCreationView: View {
         .frame(height: otherSettingsExpanded ? maximumExpandedHeight : nil)
         .task {
             availableRuntimes = await WineRuntimes.refreshCatalog(forceRemote: false)
-            if !availableRuntimes.contains(where: { $0.id == wineRuntimeId }) {
-                wineRuntimeId = WineRuntimes.defaultRuntimeId
-            }
+            wineRuntimeId = preferredRuntimeId(from: availableRuntimes)
         }
         .onReceive(NotificationCenter.default.publisher(for: WineRuntimes.didUpdateNotification)) { _ in
             availableRuntimes = WineRuntimes.all
             if !availableRuntimes.contains(where: { $0.id == wineRuntimeId }) {
-                wineRuntimeId = WineRuntimes.defaultRuntimeId
+                wineRuntimeId = preferredRuntimeId(from: availableRuntimes)
             }
+        }
+        .onChange(of: wineRuntimeId) { _, newRuntimeId in
+            guard !newRuntimeId.isEmpty else { return }
+            lastSelectedWineRuntimeId = newRuntimeId
         }
     }
 
