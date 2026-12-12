@@ -27,7 +27,7 @@ macOS 可运行的 Wine（winemac.drv 负责窗口与 Metal 宿主）
 | 步 | 输入 | 做了什么 | 产出 | 验证方法 |
 | --- | --- | --- | --- | --- |
 | ① | WineHQ 源码 | PE 端用 llvm-mingw 交叉编译；unix 端用 Apple clang + macOS SDK；`--enable-archs=i386,x86_64`；链接 freetype/gnutls/libinotify/libpcap/SDL2/MoltenVK | 能在 macOS 启动的 wine | `wine --version` |
-| ② | 上面的 Wine | 打补丁（见第 3 节）；其中只有 1 个和 DXMT 有关 | 能加载 DXMT 的 wine | `dyld_info -exports winemac.so \| grep macdrv` |
+| ② | 上面的 Wine | 打补丁（见第 3 节）；`0014`/`0015` 与 DXMT 有关，`0016`/`0017` 是原生 macOS 集成 | 能加载 DXMT、原生跟随音频/绘制 Dock 图标的 wine | `dyld_info -exports winemac.so \| grep macdrv` |
 | ③ | patched Wine | 打 tar.xz；按需做 PE Authenticode / Mach-O ad-hoc 签名 | 分发包 | `codesign -dv`、PE 证书表 |
 | ④ | 分发包 + DXMT 包 | 启动器把 DXMT 的 DLL/SO 写进 `lib/wine/x86_64-*` | 实际运行组合 | `DXMT_LOG_PATH` 有日志 |
 
@@ -74,6 +74,17 @@ macOS 可运行的 Wine（winemac.drv 负责窗口与 Metal 宿主）
 
 - `0014-winemac-DXMT-export.diff`（168 行，结构体 80 字节，字段与 DXMT 0.81 完全一致）
 
+Vintner 自己的基础补丁（不再依赖启动器注入 dylib）：
+
+- `0016-winecoreaudio-follow-default-output.diff`：在 `winecoreaudio.drv`
+  里监听 macOS 默认输出设备，切换时对正在播放的 shared-mode 输出流执行
+  stop / set `CurrentDevice` / start。`WHISKY_AUDIO_FOLLOW=0` 可关闭。
+- `0017-winemac-native-app-icon.diff`：在 `winemac.drv` 原来的
+  `create_app_icon_images()` 流程里把 Windows 图标渲染成 macOS squircle；
+  设置 `WHISKY_DOCK_BOUNCE=1` 时在图标可用后立刻显示 Dock tile 并请求一次
+  attention，`WHISKY_DOCK_CLAIM=<file>` 用 `O_EXCL` 保证多进程启动只有一个
+  Dock 图标。
+
 ### 3.3 DXMT 侧
 
 DXMT 自己不带 Wine 补丁，只在运行时 `dlsym` 查找：
@@ -93,11 +104,16 @@ macdrv_functions = dlsym(RTLD_DEFAULT, "macdrv_functions");
 | 补丁 | 结果 |
 | --- | --- |
 | `0014-winemac-DXMT-export.diff` | ✅ 干净应用 |
+| `0015-winemetal-new-stub.diff` | ✅ 干净应用 |
+| `0016-winecoreaudio-follow-default-output.diff` | ✅ 干净应用 |
+| `0017-winemac-native-app-icon.diff` | ✅ 干净应用 |
 | `0006-winemac-CW-HACK-22435.diff` | ⚠️ 3/4 hunk，`cocoa_window.m` 有 1 个冲突 |
 | 其余 20 个 CrossOver 补丁 | 10 个可用，10 个失败（版本相关） |
 | 22 个 dwproton + 1 个 mf 补丁 | 未测（与 DXMT 无关） |
 
 结论：**只要 DXMT，不需要 rebase 22 KB 的 0006，直接用 168 行的 0014 即可。**
+原生音频跟随和 Dock 图标由 0016/0017 提供；启动器只在旧运行时上回退到
+`WhiskyAudioFollow.dylib` 和 `WineLaunchBundle`。
 
 ## 4. DXMT 怎么进去的，签名为什么白签
 
@@ -126,9 +142,17 @@ macdrv_functions = dlsym(RTLD_DEFAULT, "macdrv_functions");
 
 ## 6. 目标配置：Wine 11.23 + DXMT 0.81
 
-现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81`，由本项目 CI 在
-WineHQ 11.23 上构建，DXMT 0.81 已内置。CI 会验证 `winemac` 导出、DXMT 文件、
-自包含性和 `wine --version`；游戏与反作弊兼容性仍需按实际程序测试。
+现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r3`，由本项目 CI 在
+WineHQ 11.23 上构建，DXMT 0.81 已内置，GStreamer framework/插件/scanner 已随
+runtime 打包，MoltenVK ICD 使用相对 `library_path`。CI 会验证 `winemac` 导出、
+DXMT 文件、自包含性、原生能力标记和 `wine --version`；游戏与反作弊兼容性仍需
+按实际程序测试。
+
+r3 包含原生音频跟随（0016）和原生 Dock 图标（0017），清单中
+`nativeAudioFollow` / `nativeDockIcon` 均为 `true`。r2 保留在清单中作为回退，
+仍使用启动器的 dylib / beacon 路径。r3 已做基础启动验证（Dock claim 文件和
+前台状态），但输出设备切换、模板图标外观、多进程单图标和完整启动动画仍需在
+Whisky 中手动确认。`defaultRuntimeId` 暂不切到 r3，等手动测试通过后再改。
 
 Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 （`Jason2866`、`amuramatsu`、`wineclover12angrymen`、`NoahBPeterson`、`giodotblue`），
@@ -139,10 +163,15 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 
 1. 环境：Xcode、MacPorts、llvm-mingw（Gcenx 配方当前用 20261117）。
 2. 取 `Gcenx/macports-wine` 的 `emulators/wine-devel`（11.23）。
-3. 把 `0014-winemac-DXMT-export.diff` 放进 `files/`，并在 Portfile 里加一行：
+3. 把四个基础补丁按 `0900`–`0903` 放进 `files/`，并在 Portfile 的
+   `patchfiles-append` 里按顺序加入：
 
    ```
-   patchfiles-append 0014-winemac-DXMT-export.diff
+   patchfiles-append \
+       0900-winemac-DXMT-export.diff \
+       0901-winemetal-new-stub.diff \
+       0902-winecoreaudio-follow-default-output.diff \
+       0903-winemac-native-app-icon.diff
    ```
 
 4. `sudo port install wine-devel`（首次会拉源码和依赖，约 1–2 小时）。
@@ -166,7 +195,8 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 | `11.8-dxmt-signed-with-patches` | riverfog7 配方 @ 11.8，yaagl 构建 | `654f547` |
 | `11.8-dxmt-signed` | riverfog7 配方 @ 11.8，dawn-signed 构建 | `0.80`（有签名） |
 | `11.0-1-crossover-signed` | CrossOver 分支，yaagl 构建 | `654f547` |
-| `11.23-devel-dxmt-0.81` | Vintner 构建，WineHQ 11.23 | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r3` | Vintner 构建，WineHQ 11.23，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r2` | Vintner 构建，WineHQ 11.23，无原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `gcenx-11.23` 等 | Gcenx 原版，无补丁 | 不支持 |
 
 这张表就是"来源不一致"的根源：**同一个 Wine 版本号下，可能对应两种构建、
@@ -184,4 +214,4 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 6. **许可**：Wine 为 LGPL-2.1+；DXMT 0.80 及之前为 MIT，0.81 起为 LGPL-2.1+。
 
 fork 规则：只 fork **构建配方**（Portfile + 补丁），不 fork Wine 源码。
-最小规模就是 Gcenx 的 11.23 Portfile 加一行 `0014-winemac-DXMT-export.diff`。
+最小规模就是 Gcenx 的 11.23 Portfile 加上 0900–0903 四个基础补丁。

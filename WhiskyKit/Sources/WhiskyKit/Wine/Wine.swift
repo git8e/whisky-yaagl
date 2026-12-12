@@ -120,6 +120,12 @@ public class Wine {
         await waitForPrewarm(bottle: bottle)
         await waitForWineserverToExitIfIdle(bottle: bottle)
 
+        var launchEnvironment = environment
+        let nativeDock = WineDockIcon.prepare(
+            for: bottle,
+            environment: &launchEnvironment
+        )
+
         if bottle.settings.dxvk {
             try enableDXVK(bottle: bottle)
         }
@@ -155,7 +161,7 @@ public class Wine {
 
         let launchedProgram = bottle.programs
             .first(where: { $0.url.isSameFile(as: url) })
-        let beacon = WineLaunchBundle.launch(
+        let beacon = nativeDock ? nil : WineLaunchBundle.launch(
             for: url,
             displayName: launchedProgram?.launchDisplayName,
             icon: launchedProgram?.launchIcon
@@ -166,7 +172,7 @@ public class Wine {
             for await output in try Self.runWineProcess(
                 name: url.lastPathComponent,
                 args: ["start", "/unix", url.path(percentEncoded: false)] + arguments,
-                bottle: bottle, environment: environment
+                bottle: bottle, environment: launchEnvironment
             ) {
                 if case .terminated(let process) = output {
                     startStatus = process.terminationStatus
@@ -216,7 +222,9 @@ public class Wine {
             }
         }
         var wineCmd = "\(wineBinary.esc) start /unix \(url.esc) \(arguments)"
-        let env = constructWineEnvironment(for: bottle, environment: environment)
+        var launchEnvironment = environment
+        _ = WineDockIcon.prepare(for: bottle, environment: &launchEnvironment)
+        let env = constructWineEnvironment(for: bottle, environment: launchEnvironment)
         for environment in env {
             wineCmd = "\(environment.key)=\"\(environment.value)\" " + wineCmd
         }
@@ -519,20 +527,23 @@ public class Wine {
         }
 
         guard !environment.isEmpty else {
-            addIconTemplateLibrary(to: &result)
+            addIconTemplateLibrary(to: &result, bottle: bottle)
             WineAudioFollow.add(to: &result, bottle: bottle)
             return result
         }
         result.merge(environment, uniquingKeysWith: { $1 })
-        addIconTemplateLibrary(to: &result)
+        addIconTemplateLibrary(to: &result, bottle: bottle)
         WineAudioFollow.add(to: &result, bottle: bottle)
         return result
     }
 
-    /// Inject the Dock icon template into Wine's Cocoa processes. Wine replaces
-    /// its application icon after the window appears, so the launch beacon's
-    /// icon alone cannot control the final Dock tile.
-    private static func addIconTemplateLibrary(to environment: inout [String: String]) {
+    /// Inject the Dock icon template into Wine's Cocoa processes. Runtimes with
+    /// patch `0017` do this inside `winemac.drv`, so they must not load the
+    /// compatibility dylib as well.
+    private static func addIconTemplateLibrary(to environment: inout [String: String], bottle: Bottle) {
+        removeInjectedLibrary("WhiskyIconTemplate.dylib", from: &environment)
+        guard !WineDockIcon.supportsNativeDock(for: bottle) else { return }
+
         let candidates = [
             Bundle.main.bundleURL
                 .appending(path: "Contents", directoryHint: .isDirectory)
@@ -549,9 +560,20 @@ public class Wine {
         let path = library.path(percentEncoded: false)
         let key = "DYLD_INSERT_LIBRARIES"
         let existing = environment[key] ?? ""
-        let entries = existing.split(separator: ":").map(String.init)
-        guard !entries.contains(path) else { return }
         environment[key] = existing.isEmpty ? path : "\(path):\(existing)"
+    }
+
+    private static func removeInjectedLibrary(_ name: String, from environment: inout [String: String]) {
+        let key = "DYLD_INSERT_LIBRARIES"
+        guard let existing = environment[key] else { return }
+        let entries = existing.split(separator: ":").map(String.init).filter {
+            ($0 as NSString).lastPathComponent != name
+        }
+        if entries.isEmpty {
+            environment.removeValue(forKey: key)
+        } else {
+            environment[key] = entries.joined(separator: ":")
+        }
     }
 
     /// Construct an environment merging the bottle values with the given values

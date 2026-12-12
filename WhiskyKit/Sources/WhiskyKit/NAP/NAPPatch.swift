@@ -93,6 +93,7 @@ public enum NAPPatch {
         if usesDXMT && NAPDXMT.useNativeDlls() {
             mergedEnv["WINEDLLOVERRIDES"] = "d3d11,dxgi=n,b"
         }
+        let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
 
         var resolutionArgs: [String] = []
         if bottle.settings.napCustomResolutionEnabled,
@@ -151,7 +152,7 @@ public enum NAPPatch {
                 }
             }
 
-            beacon = WineLaunchBundle.launch(
+            beacon = nativeDock ? nil : WineLaunchBundle.launch(
                 for: program.url,
                 displayName: program.launchDisplayName,
                 icon: program.launchIcon
