@@ -173,6 +173,7 @@ public enum HK4ePatch {
             // so let Wine resolve it by default instead of forcing native.
             mergedEnv["WINEDLLOVERRIDES"] = ""
         }
+        let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
 
         let work = try workDir(bottle: bottle)
         let batURL = work.appending(path: "hk4e_run.bat", directoryHint: .notDirectory)
@@ -229,7 +230,7 @@ public enum HK4ePatch {
                 }
             }
 
-            beacon = WineLaunchBundle.launch(
+            beacon = nativeDock ? nil : WineLaunchBundle.launch(
                 for: program.url,
                 displayName: program.launchDisplayName,
                 icon: program.launchIcon

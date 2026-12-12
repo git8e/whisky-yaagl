@@ -63,6 +63,13 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
     /// unknown future build does not fail decoding of the whole manifest.
     /// Use `resolvedDXMTBuild` for logic.
     public var dxmtBuild: String?
+    /// True when the runtime contains the native CoreAudio default-output
+    /// follower. Older runtime manifests omit the field and keep using the
+    /// injected helper.
+    public var nativeAudioFollow: Bool?
+    /// True when the runtime renders its own Dock icon and can publish/bounce
+    /// its tile before the first window. Older runtimes omit the field.
+    public var nativeDockIcon: Bool?
 
     public init(
         id: String,
@@ -76,7 +83,9 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         archive: ArchiveLayout,
         recommended: Bool = false,
         bundledDXMT: Bool? = nil,
-        dxmtBuild: String? = nil
+        dxmtBuild: String? = nil,
+        nativeAudioFollow: Bool? = nil,
+        nativeDockIcon: Bool? = nil
     ) {
         self.id = id
         self.track = track
@@ -90,6 +99,8 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         self.recommended = recommended
         self.bundledDXMT = bundledDXMT
         self.dxmtBuild = dxmtBuild
+        self.nativeAudioFollow = nativeAudioFollow
+        self.nativeDockIcon = nativeDockIcon
     }
 
     /// Resolved DXMT build, taking the legacy `bundledDXMT` flag into account.

@@ -175,6 +175,7 @@ public enum HKRPGPatch {
                 mergedEnv["WINEDLLOVERRIDES"] = "d3d11,dxgi=n,b"
             }
         }
+        let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
 
         // Ensure Jadeite is installed into the prefix.
         try await HKRPGJadeite.ensureInstalled(bottle: bottle)
@@ -219,7 +220,7 @@ public enum HKRPGPatch {
                 }
             }
 
-            beacon = WineLaunchBundle.launch(
+            beacon = nativeDock ? nil : WineLaunchBundle.launch(
                 for: program.url,
                 displayName: program.launchDisplayName,
                 icon: program.launchIcon

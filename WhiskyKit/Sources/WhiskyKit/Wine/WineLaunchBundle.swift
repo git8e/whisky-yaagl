@@ -25,8 +25,10 @@ import os.log
 
 /// A small, generated app bundle that acts as a launch beacon.
 ///
-/// Wine processes usually start as background processes and only get a Dock
-/// tile when their first window appears. A launch beacon is opened through
+/// Runtimes with native Dock support (`WineDockIcon`) skip this beacon and let
+/// `winemac.drv` publish the tile instead. For older runtimes, Wine processes
+/// usually start as background processes and only get a Dock tile when their
+/// first window appears. A launch beacon is opened through
 /// LaunchServices just before Wine starts, so macOS creates a normal Dock tile
 /// immediately, with the program's name and icon. The beacon requests
 /// attention, waits for the first visible Wine window, and then quits. The
