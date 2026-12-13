@@ -502,6 +502,10 @@ struct ConfigView: View {
                             }
                         }
 
+                    Text("hk4e.leftCommandIsCtrl.footer")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
                     Toggle("hk4e.launchFixBlockNetwork", isOn: $bottle.settings.hk4eLaunchFixBlockNetwork)
                         .onChange(of: bottle.settings.hk4eLaunchFixBlockNetwork) { _, enabled in
                             // If launch fix is turned off, actively restore the bottle's persistent proxy settings.

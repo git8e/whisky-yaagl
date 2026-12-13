@@ -22985,6 +22985,28 @@
         }
       }
     },
+    "hk4e.leftCommandIsCtrl.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave this off to keep Command as Alt (the in-game mouse toggle) and use the physical Control key for Ctrl+V. Turn it on only when you want Command itself to send Ctrl."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持关闭时，Command 仍是 Alt（游戏中唤出鼠标），请用物理 Ctrl+V 粘贴。只有希望 Command 本身发送 Ctrl 时才开启。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持關閉時，Command 仍是 Alt（遊戲中喚出滑鼠），請用實體 Ctrl+V 貼上。只有希望 Command 本身送出 Ctrl 時才開啟。"
+          }
+        }
+      }
+    },
     "hk4e.notSelected" : {
       "localizations" : {
         "en" : {

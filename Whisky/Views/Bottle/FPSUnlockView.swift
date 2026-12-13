@@ -20,7 +20,7 @@ struct FPSUnlockView: View {
     }
 
     private var helperAvailable: Bool {
-        HK4eFPSUnlock.helperURL != nil
+        HK4eFPSUnlock.supportsInProcess(bottle: bottle) || HK4eFPSUnlock.helperURL != nil
     }
 
     private var detectedGameURL: URL? {

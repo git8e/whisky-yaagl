@@ -31,10 +31,13 @@ import Foundation
 public enum AppIconTemplate {
     public static let canvasSize: CGFloat = 1024
 
-    private static let contentInset: CGFloat = 100
+    // Native macOS icons use an 824pt tile. The extra margin makes full-bleed
+    // Windows icons look a size class smaller than their neighbours, so use a
+    // slightly wider 896pt tile and keep only a small optical margin.
+    private static let contentInset: CGFloat = 64
     private static let squircleExponent: CGFloat = 4.5
     private static let squircleSegments = 2048
-    private static let innerFraction: CGFloat = 0.68
+    private static let innerFraction: CGFloat = 0.80
     private static let largeInnerFraction: CGFloat = 0.80
     private static let tintAmount: CGFloat = 0.07
     private static let analysisPixels = 256
@@ -161,13 +164,6 @@ public enum AppIconTemplate {
                 )
             )
         }
-
-        stroke(
-            path,
-            in: context,
-            color: NSColor.white.withAlphaComponent(0.30).cgColor,
-            width: 2
-        )
     }
 
     private static func drawPlated(
@@ -205,13 +201,6 @@ public enum AppIconTemplate {
                 options: []
             )
         }
-
-        stroke(
-            path,
-            in: context,
-            color: NSColor.white.withAlphaComponent(0.75).cgColor,
-            width: 2
-        )
 
         let hasFullSquareArtwork = analysis.bounds.width > 0.9 && analysis.bounds.height > 0.9
         let innerSize = content.width * (hasFullSquareArtwork ? largeInnerFraction : innerFraction)
@@ -260,20 +249,6 @@ public enum AppIconTemplate {
         context.clip()
         draw()
         context.endTransparencyLayer()
-        context.restoreGState()
-    }
-
-    private static func stroke(
-        _ path: CGPath,
-        in context: CGContext,
-        color: CGColor,
-        width: CGFloat
-    ) {
-        context.saveGState()
-        context.addPath(path)
-        context.setStrokeColor(color)
-        context.setLineWidth(width)
-        context.strokePath()
         context.restoreGState()
     }
 

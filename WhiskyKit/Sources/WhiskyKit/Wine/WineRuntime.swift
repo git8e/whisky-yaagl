@@ -70,6 +70,9 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
     /// True when the runtime renders its own Dock icon and can publish/bounce
     /// its tile before the first window. Older runtimes omit the field.
     public var nativeDockIcon: Bool?
+    /// True when the runtime contains the in-process HK4e FPS unlock worker.
+    /// Older runtimes omit the field and continue to use the helper process.
+    public var inProcessFPS: Bool?
 
     public init(
         id: String,
@@ -85,7 +88,8 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         bundledDXMT: Bool? = nil,
         dxmtBuild: String? = nil,
         nativeAudioFollow: Bool? = nil,
-        nativeDockIcon: Bool? = nil
+        nativeDockIcon: Bool? = nil,
+        inProcessFPS: Bool? = nil
     ) {
         self.id = id
         self.track = track
@@ -101,6 +105,7 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         self.dxmtBuild = dxmtBuild
         self.nativeAudioFollow = nativeAudioFollow
         self.nativeDockIcon = nativeDockIcon
+        self.inProcessFPS = inProcessFPS
     }
 
     /// Resolved DXMT build, taking the legacy `bundledDXMT` flag into account.

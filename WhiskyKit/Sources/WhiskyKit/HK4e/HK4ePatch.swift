@@ -174,6 +174,7 @@ public enum HK4ePatch {
             mergedEnv["WINEDLLOVERRIDES"] = ""
         }
         let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
+        HK4eFPSUnlock.applyEnvironment(bottle: bottle, environment: &mergedEnv)
 
         let work = try workDir(bottle: bottle)
         let batURL = work.appending(path: "hk4e_run.bat", directoryHint: .notDirectory)

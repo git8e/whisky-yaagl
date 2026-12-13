@@ -136,6 +136,47 @@ public enum HK4eFPSUnlock {
     /// game: Genshin's protection treats an extra process in the prefix during
     /// early startup as hostile and exits with code 5. The monitor waits for
     /// the real game process and then starts the helper after a short delay.
+    private static let capabilityLock = NSLock()
+    private nonisolated(unsafe) static var capabilityCache: [String: Bool] = [:]
+
+    private static func runtimeHasInProcessStub(bottle: Bottle) -> Bool {
+        let root = WineRuntimeManager.effectiveWineRoot(bottle: bottle)
+        let path = root.path(percentEncoded: false)
+        capabilityLock.lock()
+        defer { capabilityLock.unlock() }
+        if let cached = capabilityCache[path] {
+            return cached
+        }
+        let dll = root.appending(path: "lib/wine/x86_64-windows/d3d11.dll")
+        let hasStub = (try? Data(contentsOf: dll))?.range(
+            of: Data("HK4E_FPS_UNLOCK".utf8)
+        ) != nil
+        capabilityCache[path] = hasStub
+        return hasStub
+    }
+
+    /// True when the selected runtime contains the in-process FPS worker.
+    /// Such runtimes never need the standalone helper process. The marker
+    /// check also covers a locally built runtime that is not in the catalog.
+    public static func supportsInProcess(bottle: Bottle) -> Bool {
+        WineRuntimes.runtime(id: bottle.settings.wineRuntimeId)?.inProcessFPS == true
+            || runtimeHasInProcessStub(bottle: bottle)
+    }
+
+    /// Adds the environment contract used by the in-process worker. The
+    /// launcher only sets it for the game process, so other Wine processes in
+    /// the prefix never start the worker.
+    public static func applyEnvironment(bottle: Bottle, environment: inout [String: String]) {
+        guard bottle.settings.hk4eFPSUnlockEnabled,
+              supportsInProcess(bottle: bottle) else {
+            return
+        }
+        environment["HK4E_FPS_UNLOCK"] = "1"
+        environment["HK4E_FPS_CONFIG"] = winePath(configURL(bottle: bottle))
+        environment["HK4E_FPS_STATUS"] = winePath(statusURL(bottle: bottle))
+        environment["HK4E_FPS_LOG"] = winePath(logURL(bottle: bottle))
+    }
+
     public static func prepareForLaunch(bottle: Bottle) {
         writeConfig(bottle: bottle)
         guard isEnabled(bottle: bottle) else {
@@ -144,6 +185,10 @@ public enum HK4eFPSUnlock {
             return
         }
         clearStatus(bottle: bottle)
+        if supportsInProcess(bottle: bottle) {
+            stopMonitoring()
+            return
+        }
         startMonitoring(bottle: bottle)
     }
 
@@ -184,6 +229,10 @@ public enum HK4eFPSUnlock {
         writeConfig(bottle: bottle)
         guard isEnabled(bottle: bottle) else {
             clearStatus(bottle: bottle)
+            stopMonitoring()
+            return
+        }
+        if supportsInProcess(bottle: bottle) {
             stopMonitoring()
             return
         }
