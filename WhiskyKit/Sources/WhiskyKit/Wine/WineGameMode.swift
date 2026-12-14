@@ -31,14 +31,20 @@ public enum WineGameMode {
     private static let logger = Logger.wineKit
     private static let helperName = "vintner-gamemode"
 
-    /// Whether this bottle's runtime provides the per-game bundle helper.
-    public static func supports(for bottle: Bottle) -> Bool {
+    /// Whether this bottle's runtime is bundle-capable, even if the helper is
+    /// missing from the installed copy. Launch code uses this to avoid falling
+    /// back to the launch beacon for a bundle runtime whose helper failed.
+    public static func requiresBundle(for bottle: Bottle) -> Bool {
         guard bottle.settings.wineRuntimeId != WineRuntimes.whiskyDefaultId,
-              let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId),
-              runtime.nativeGameMode == true else {
+              let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId) else {
             return false
         }
-        return helperURL(for: bottle) != nil
+        return runtime.nativeGameMode == true
+    }
+
+    /// Whether this bottle's runtime provides the per-game bundle helper.
+    public static func supports(for bottle: Bottle) -> Bool {
+        requiresBundle(for: bottle) && helperURL(for: bottle) != nil
     }
 
     /// Prepare the game's bundle and return the loader the caller should run.

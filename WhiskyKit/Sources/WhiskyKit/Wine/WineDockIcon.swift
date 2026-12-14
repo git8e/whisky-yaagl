@@ -32,9 +32,32 @@ public enum WineDockIcon {
               let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId) else {
             return false
         }
-        // `nativeGameMode` marks the bundle-capable runtime. Requiring it here
-        // keeps older native-icon runtimes on their proven beacon path.
-        return runtime.nativeDockIcon == true && runtime.nativeGameMode == true
+        // Bundle-capable runtimes are selected by the caller through
+        // WineGameMode. Older runtimes that already publish their own icon
+        // keep using this native path; runtimes without it keep the beacon.
+        return runtime.nativeDockIcon == true
+    }
+
+    /// Select the native Dock path for a launch.
+    ///
+    /// Bundle-capable runtimes must use the bundle loader. If the helper
+    /// failed, return `false` so the caller falls back to the launch beacon.
+    /// Runtimes that predate the bundle keep their native icon path.
+    public static func prepare(
+        for bottle: Bottle,
+        gameModeLoader: URL?,
+        displayName: String?,
+        environment: inout [String: String]
+    ) -> Bool {
+        if gameModeLoader != nil {
+            return prepare(
+                for: bottle,
+                displayName: displayName,
+                environment: &environment
+            )
+        }
+        guard !WineGameMode.requiresBundle(for: bottle) else { return false }
+        return prepare(for: bottle, environment: &environment)
     }
 
     /// Add the opt-in environment needed by the runtime bundle and return

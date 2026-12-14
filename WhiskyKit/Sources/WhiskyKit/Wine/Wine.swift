@@ -134,8 +134,9 @@ public class Wine {
         } else {
             gameModeLoader = nil
         }
-        let nativeDock = gameModeLoader != nil && WineDockIcon.prepare(
+        let nativeDock = WineDockIcon.prepare(
             for: bottle,
+            gameModeLoader: gameModeLoader,
             displayName: launchedProgram?.launchDisplayName,
             environment: &launchEnvironment
         )

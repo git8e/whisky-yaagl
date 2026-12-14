@@ -181,8 +181,9 @@ public enum HK4ePatch {
             bottle: bottle,
             environment: &mergedEnv
         )
-        let nativeDock = gameModeLoader != nil && WineDockIcon.prepare(
+        let nativeDock = WineDockIcon.prepare(
             for: bottle,
+            gameModeLoader: gameModeLoader,
             displayName: program.launchDisplayName,
             environment: &mergedEnv
         )

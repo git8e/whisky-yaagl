@@ -145,6 +145,13 @@ public enum WineRuntimes {
         "data.getwhisky.app"
     ]
     private static let manifestCacheTTL: TimeInterval = 12 * 60 * 60
+    /// Early Vintner runtime revisions that were withdrawn from the catalog.
+    /// Filtering them here also hides stale entries from the on-disk manifest
+    /// cache until the next refresh.
+    private static let retiredRuntimeIds: Set<String> = [
+        "11.23-devel-dxmt-0.81-r2",
+        "11.23-devel-dxmt-0.81-r3"
+    ]
     nonisolated(unsafe) private static var cachedManifest = ManifestStore(initialManifest: fallbackManifest)
 
     public static var all: [WineRuntime] {
@@ -328,8 +335,8 @@ public enum WineRuntimes {
 
         func sanitized() -> RuntimeManifest {
             let filtered = runtimes.filter { runtime in
-                if runtime.id == WineRuntimes.whiskyDefaultId {
-                    return WineRuntimes.isAllowedRuntimeURL(runtime.remoteURL)
+                guard !WineRuntimes.retiredRuntimeIds.contains(runtime.id) else {
+                    return false
                 }
                 return WineRuntimes.isAllowedRuntimeURL(runtime.remoteURL)
             }
