@@ -125,9 +125,12 @@ public enum HK4ePatch {
 
         let state: HK4ePatchState?
         if supportsHK4ePatching {
-            if bottle.settings.hk4eLeftCommandIsCtrl || bottle.settings.hk4eCustomResolutionEnabled {
-                try await HK4ePersistentConfig.applyIfNeeded(bottle: bottle)
-            }
+            // Always reconcile the Wine key map and resolution overrides. The
+            // desired state can be the default (`LeftCommandIsCtrl=n`, no
+            // resolution override), and the previous launch may have written a
+            // non-default value. `applyIfNeeded` is a no-op when the persisted
+            // state already matches.
+            try await HK4ePersistentConfig.applyIfNeeded(bottle: bottle)
 
             if usesDXMT {
                 try await HK4eDXMT.ensureInstalled(runtime: runtime)
