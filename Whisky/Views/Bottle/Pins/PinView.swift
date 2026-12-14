@@ -63,6 +63,16 @@ struct ProgramIconView: View {
             }
         }
         .frame(width: size, height: size)
+        .overlay(alignment: .topTrailing) {
+            if program.gameModeEnabled {
+                Image(systemName: "gamecontroller.circle.fill")
+                    .resizable()
+                    .foregroundStyle(.white, .accentColor)
+                    .frame(width: min(18, max(10, size * 0.32)),
+                           height: min(18, max(10, size * 0.32)))
+                    .allowsHitTesting(false)
+            }
+        }
         .task {
             let program = self.program
             image = await Task.detached {
@@ -128,6 +138,17 @@ struct PinView: View {
                 }
             }
             .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
+            .overlay(alignment: .topTrailing) {
+                if program.gameModeEnabled {
+                    Image(systemName: "gamecontroller.circle.fill")
+                        .resizable()
+                        .foregroundStyle(.white, .accentColor)
+                        .frame(width: 20, height: 20)
+                        .padding(2)
+                        .allowsHitTesting(false)
+                        .help(String(localized: "program.gameMode.enabled"))
+                }
+            }
             Text(name)
                 .font(PinLayout.labelFont)
                 .multilineTextAlignment(.center)

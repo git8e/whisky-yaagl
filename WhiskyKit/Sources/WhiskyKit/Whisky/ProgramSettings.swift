@@ -70,6 +70,9 @@ public struct ProgramSettings: Codable {
     public var locale: Locales = .auto
     public var environment: [String: String] = [:]
     public var arguments: String = ""
+    /// Per-program opt-in for the runtime's Game Mode application bundle.
+    /// Optional so settings written by older builds still decode.
+    public var gameModeEnabled: Bool?
 
     static func decode(from settingsURL: URL) throws -> ProgramSettings {
         guard FileManager.default.fileExists(atPath: settingsURL.path(percentEncoded: false)) else {

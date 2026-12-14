@@ -59,6 +59,14 @@ public final class Program: ObservableObject, Equatable, Hashable, Identifiable,
         return executableName.isEmpty ? "wine" : executableName
     }
 
+    /// Whether this program opts into macOS Game Mode. The setting is stored
+    /// per title, so enabling a fullscreen game does not affect other programs
+    /// in the same bottle.
+    public var gameModeEnabled: Bool {
+        get { settings.gameModeEnabled == true }
+        set { settings.gameModeEnabled = newValue }
+    }
+
     /// Icon shown in the main window for this program. This is the same image
     /// the pins and Installed Programs views use.
     public var launchIcon: NSImage? {

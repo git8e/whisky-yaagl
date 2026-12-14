@@ -93,7 +93,16 @@ public enum NAPPatch {
         if usesDXMT && NAPDXMT.useNativeDlls() {
             mergedEnv["WINEDLLOVERRIDES"] = "d3d11,dxgi=n,b"
         }
-        let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
+        let gameModeLoader = WineGameMode.prepare(
+            for: program,
+            bottle: bottle,
+            environment: &mergedEnv
+        )
+        let nativeDock = gameModeLoader != nil && WineDockIcon.prepare(
+            for: bottle,
+            displayName: program.launchDisplayName,
+            environment: &mergedEnv
+        )
 
         var resolutionArgs: [String] = []
         if bottle.settings.napCustomResolutionEnabled,
@@ -162,7 +171,8 @@ public enum NAPPatch {
                 args: ["cmd", "/c", batWine],
                 bottle: bottle,
                 environment: mergedEnv,
-                directory: work
+                directory: work,
+                executableURL: gameModeLoader
             ) {
                 switch output {
                 case .started(let process):

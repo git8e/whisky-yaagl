@@ -176,7 +176,16 @@ public enum HK4ePatch {
             // so let Wine resolve it by default instead of forcing native.
             mergedEnv["WINEDLLOVERRIDES"] = ""
         }
-        let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
+        let gameModeLoader = WineGameMode.prepare(
+            for: program,
+            bottle: bottle,
+            environment: &mergedEnv
+        )
+        let nativeDock = gameModeLoader != nil && WineDockIcon.prepare(
+            for: bottle,
+            displayName: program.launchDisplayName,
+            environment: &mergedEnv
+        )
         HK4eFPSUnlock.applyEnvironment(bottle: bottle, environment: &mergedEnv)
 
         let work = try workDir(bottle: bottle)
@@ -244,7 +253,8 @@ public enum HK4ePatch {
                 args: launchArgs,
                 bottle: bottle,
                 environment: mergedEnv,
-                directory: work
+                directory: work,
+                executableURL: gameModeLoader
             ) {
                 switch output {
                 case .started(let process):

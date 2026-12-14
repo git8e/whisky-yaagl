@@ -74,7 +74,8 @@ public class Wine {
 
     /// Run a `wine` process with the given arguments and environment variables returning a stream of output
     public static func runWineProcess(
-        name: String? = nil, args: [String], bottle: Bottle, environment: [String: String] = [:], directory: URL? = nil
+        name: String? = nil, args: [String], bottle: Bottle, environment: [String: String] = [:],
+        directory: URL? = nil, executableURL: URL? = nil
     ) throws -> AsyncStream<ProcessOutput> {
         let fileHandle = try makeFileHandle()
         if Self.currentLogSessionURL == nil {
@@ -82,7 +83,7 @@ public class Wine {
             fileHandle.writeInfo(for: bottle)
         }
 
-        let wineBinary = WineRuntimeManager.wineBinary(bottle: bottle)
+        let wineBinary = executableURL ?? WineRuntimeManager.wineBinary(bottle: bottle)
 
         return try runWineProcess(
             name: name, args: args,
@@ -120,9 +121,22 @@ public class Wine {
         await waitForPrewarm(bottle: bottle)
         await waitForWineserverToExitIfIdle(bottle: bottle)
 
+        let launchedProgram = bottle.programs
+            .first(where: { $0.url.isSameFile(as: url) })
         var launchEnvironment = environment
-        let nativeDock = WineDockIcon.prepare(
+        let gameModeLoader: URL?
+        if let launchedProgram {
+            gameModeLoader = WineGameMode.prepare(
+                for: launchedProgram,
+                bottle: bottle,
+                environment: &launchEnvironment
+            )
+        } else {
+            gameModeLoader = nil
+        }
+        let nativeDock = gameModeLoader != nil && WineDockIcon.prepare(
             for: bottle,
+            displayName: launchedProgram?.launchDisplayName,
             environment: &launchEnvironment
         )
 
@@ -159,8 +173,6 @@ public class Wine {
             HoYoPlayLaunch.startGameLaunchInterceptor(bottle: bottle)
         }
 
-        let launchedProgram = bottle.programs
-            .first(where: { $0.url.isSameFile(as: url) })
         let beacon = nativeDock ? nil : WineLaunchBundle.launch(
             for: url,
             displayName: launchedProgram?.launchDisplayName,
@@ -172,7 +184,9 @@ public class Wine {
             for await output in try Self.runWineProcess(
                 name: url.lastPathComponent,
                 args: ["start", "/unix", url.path(percentEncoded: false)] + arguments,
-                bottle: bottle, environment: launchEnvironment
+                bottle: bottle,
+                environment: launchEnvironment,
+                executableURL: gameModeLoader
             ) {
                 if case .terminated(let process) = output {
                     startStatus = process.terminationStatus

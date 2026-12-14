@@ -1,0 +1,156 @@
+//
+//  WineGameMode.swift
+//  WhiskyKit
+//
+//  This file is part of Whisky.
+//
+//  Whisky is free software: you can redistribute it and/or modify it under the terms
+//  of the GNU General Public License as published by the Free Software Foundation,
+//  either version 3 of the License, or (at your option) any later version.
+//
+//  Whisky is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+//  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//  See the GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License along with Whisky.
+//  If not, see https://www.gnu.org/licenses/.
+//
+
+import AppKit
+import CryptoKit
+import Foundation
+import os.log
+
+/// Per-game application bundles produced by the Vintner runtime.
+///
+/// The runtime owns the bundle layout and LaunchServices registration. The app
+/// only selects the returned loader for the launch and passes the game's name,
+/// icon, and Game Mode preference. Keeping the bundle out of the app also keeps
+/// the legacy launch beacon out of the new runtime path.
+public enum WineGameMode {
+    private static let logger = Logger.wineKit
+    private static let helperName = "vintner-gamemode"
+
+    /// Whether this bottle's runtime provides the per-game bundle helper.
+    public static func supports(for bottle: Bottle) -> Bool {
+        guard bottle.settings.wineRuntimeId != WineRuntimes.whiskyDefaultId,
+              let runtime = WineRuntimes.runtime(id: bottle.settings.wineRuntimeId),
+              runtime.nativeGameMode == true else {
+            return false
+        }
+        return helperURL(for: bottle) != nil
+    }
+
+    /// Prepare the game's bundle and return the loader the caller should run.
+    ///
+    /// `environment` receives `WINELOADER` so Wine's child processes re-exec
+    /// from the same bundle, plus the small Dock hints consumed by
+    /// `winemac.drv`. The helper is synchronous; it only writes/caches a small
+    /// bundle and does not start Wine.
+    public static func prepare(
+        for program: Program,
+        bottle: Bottle,
+        environment: inout [String: String]
+    ) -> URL? {
+        guard supports(for: bottle), let helper = helperURL(for: bottle) else {
+            return nil
+        }
+
+        let iconURL = writeIcon(for: program)
+        let key = stableKey(for: program.url)
+        var arguments = [
+            "--exe", program.url.path(percentEncoded: false),
+            "--name", program.launchDisplayName,
+            "--key", key,
+            "--game-mode", program.gameModeEnabled ? "1" : "0"
+        ]
+        if let iconURL {
+            arguments += ["--icon", iconURL.path(percentEncoded: false)]
+        }
+
+        let process = Process()
+        process.executableURL = helper
+        process.arguments = arguments
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardOutput = output
+        process.standardError = errors
+
+        do {
+            try process.run()
+        } catch {
+            logger.error("Could not start \(helperName): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        process.waitUntilExit()
+
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let errorData = errors.fileHandleForReading.readDataToEndOfFile()
+        if process.terminationStatus != 0 {
+            let message = String(data: errorData, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            logger.error(
+                "Game Mode bundle failed (\(process.terminationStatus)): \(message, privacy: .public)"
+            )
+            return nil
+        }
+
+        let loader = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !loader.isEmpty,
+              FileManager.default.isExecutableFile(atPath: loader) else {
+            logger.error("Game Mode helper returned no executable loader")
+            return nil
+        }
+
+        environment["WINELOADER"] = loader
+        environment["WHISKY_DOCK_GAME"] = program.url.lastPathComponent
+        environment["WHISKY_DOCK_BOUNCE"] = "1"
+        return URL(fileURLWithPath: loader)
+    }
+
+    private static func helperURL(for bottle: Bottle) -> URL? {
+        let helper = WineRuntimeManager.effectiveWineRoot(bottle: bottle)
+            .appending(path: "bin", directoryHint: .isDirectory)
+            .appending(path: helperName, directoryHint: .notDirectory)
+        guard FileManager.default.isExecutableFile(atPath: helper.path(percentEncoded: false)) else {
+            return nil
+        }
+        return helper
+    }
+
+    /// Keep the generated icon in Application Support, keyed by the icon data
+    /// as well as the executable. A game update that changes its icon gets a
+    /// new cache entry instead of reusing the old artwork.
+    private static func writeIcon(for program: Program) -> URL? {
+        let iconKey = iconCacheKey(for: program)
+        let directory = WhiskyPaths.applicationSupportRoot
+            .appending(path: "GameModeIcons", directoryHint: .isDirectory)
+            .appending(path: iconKey, directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            logger.error("Could not create Game Mode icon cache: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        guard WineLaunchBundle.writeIcon(program.launchIcon, to: directory, fileManager: .default) != nil else {
+            return nil
+        }
+        let icon = directory.appending(path: "AppIcon.icns", directoryHint: .notDirectory)
+        return FileManager.default.fileExists(atPath: icon.path(percentEncoded: false)) ? icon : nil
+    }
+
+    private static func stableKey(for url: URL) -> String {
+        let digest = SHA256.hash(data: Data(url.path(percentEncoded: false).utf8))
+        return digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func iconCacheKey(for program: Program) -> String {
+        var data = Data(program.url.path(percentEncoded: false).utf8)
+        if let tiff = program.launchIcon?.tiffRepresentation {
+            data.append(tiff)
+        }
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}

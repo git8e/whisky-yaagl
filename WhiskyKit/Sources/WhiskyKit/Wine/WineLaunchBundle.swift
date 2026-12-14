@@ -25,15 +25,16 @@ import os.log
 
 /// A small, generated app bundle that acts as a launch beacon.
 ///
-/// Runtimes with native Dock support (`WineDockIcon`) skip this beacon and let
-/// `winemac.drv` publish the tile instead. For older runtimes, Wine processes
-/// usually start as background processes and only get a Dock tile when their
-/// first window appears. A launch beacon is opened through
+/// Older runtimes start Wine as a background process and only get a Dock tile
+/// when the first window appears. A launch beacon is opened through
 /// LaunchServices just before Wine starts, so macOS creates a normal Dock tile
 /// immediately, with the program's name and icon. The beacon requests
 /// attention, waits for the first visible Wine window, and then quits. The
 /// actual Wine process is left alone and creates its own application tile as
 /// usual when the game window appears.
+///
+/// Runtimes with `nativeGameMode` use the runtime-generated per-game bundle
+/// instead and do not create this beacon.
 public struct WineLaunchBundle {
     public let bundleURL: URL
 
@@ -318,7 +319,7 @@ public struct WineLaunchBundle {
         case imageDestination
     }
 
-    private static func writeIcon(
+    static func writeIcon(
         _ icon: NSImage?,
         to resourcesURL: URL,
         fileManager: FileManager

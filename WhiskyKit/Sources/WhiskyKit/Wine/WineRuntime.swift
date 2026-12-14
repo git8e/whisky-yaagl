@@ -70,6 +70,10 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
     /// True when the runtime renders its own Dock icon and can publish/bounce
     /// its tile before the first window. Older runtimes omit the field.
     public var nativeDockIcon: Bool?
+    /// True when the runtime contains `bin/vintner-gamemode` and can create the
+    /// per-game application bundle used for the Dock name/icon and Game Mode.
+    /// Older runtimes omit the field and keep the launch beacon path.
+    public var nativeGameMode: Bool?
     /// True when the runtime contains the in-process HK4e FPS unlock worker.
     /// Older runtimes omit the field and continue to use the helper process.
     public var inProcessFPS: Bool?
@@ -89,6 +93,7 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         dxmtBuild: String? = nil,
         nativeAudioFollow: Bool? = nil,
         nativeDockIcon: Bool? = nil,
+        nativeGameMode: Bool? = nil,
         inProcessFPS: Bool? = nil
     ) {
         self.id = id
@@ -105,6 +110,7 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
         self.dxmtBuild = dxmtBuild
         self.nativeAudioFollow = nativeAudioFollow
         self.nativeDockIcon = nativeDockIcon
+        self.nativeGameMode = nativeGameMode
         self.inProcessFPS = inProcessFPS
     }
 

@@ -44,6 +44,17 @@ struct ProgramMenuView: View {
             }
             .labelStyle(.titleAndIcon)
             .symbolVariant(program.pinned ? .slash : .none)
+
+            if WineGameMode.supports(for: program.bottle) {
+                let gameModeName = program.gameModeEnabled
+                    ? String(localized: "program.gameMode.disable")
+                    : String(localized: "program.gameMode.enable")
+                Button(gameModeName, systemImage: "gamecontroller") {
+                    program.gameModeEnabled.toggle()
+                }
+                .labelStyle(.titleAndIcon)
+                .symbolVariant(program.gameModeEnabled ? .fill : .none)
+            }
         }
     }
 }

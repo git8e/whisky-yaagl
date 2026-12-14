@@ -175,7 +175,16 @@ public enum HKRPGPatch {
                 mergedEnv["WINEDLLOVERRIDES"] = "d3d11,dxgi=n,b"
             }
         }
-        let nativeDock = WineDockIcon.prepare(for: bottle, environment: &mergedEnv)
+        let gameModeLoader = WineGameMode.prepare(
+            for: program,
+            bottle: bottle,
+            environment: &mergedEnv
+        )
+        let nativeDock = gameModeLoader != nil && WineDockIcon.prepare(
+            for: bottle,
+            displayName: program.launchDisplayName,
+            environment: &mergedEnv
+        )
 
         // Ensure Jadeite is installed into the prefix.
         try await HKRPGJadeite.ensureInstalled(bottle: bottle)
@@ -230,7 +239,8 @@ public enum HKRPGPatch {
                 args: ["cmd", "/c", batWine],
                 bottle: bottle,
                 environment: mergedEnv,
-                directory: work
+                directory: work,
+                executableURL: gameModeLoader
             ) {
                 switch output {
                 case .started(let process):
