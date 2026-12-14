@@ -67,7 +67,7 @@ struct ProgramIconView: View {
             if program.gameModeEnabled {
                 Image(systemName: "gamecontroller.circle.fill")
                     .resizable()
-                    .foregroundStyle(.white, .accentColor)
+                    .foregroundStyle(.white, Color.accentColor)
                     .frame(width: min(18, max(10, size * 0.32)),
                            height: min(18, max(10, size * 0.32)))
                     .allowsHitTesting(false)
@@ -142,7 +142,7 @@ struct PinView: View {
                 if program.gameModeEnabled {
                     Image(systemName: "gamecontroller.circle.fill")
                         .resizable()
-                        .foregroundStyle(.white, .accentColor)
+                        .foregroundStyle(.white, Color.accentColor)
                         .frame(width: 20, height: 20)
                         .padding(2)
                         .allowsHitTesting(false)
