@@ -87,9 +87,14 @@ extension Program {
             defer { windowWatcher?.cancel() }
 
             do {
-                // The pin grid starts a Wine prewarm in the background. Block
-                // a new prewarm while this launch prepares the runtime; the
-                // game patch waits for one that started before this point.
+                // An eager Game Mode toggle may still be refreshing the
+                // per-game bundle; finish it before launching so the helper is
+                // never run concurrently for the same bundle key.
+                await self.waitForGameModePreparation()
+
+                // The main interface starts a Wine prewarm in the background.
+                // Block a new prewarm while this launch prepares the runtime;
+                // the game patch waits for one that started before this point.
                 await Wine.beginLaunch(bottle: self.bottle)
 
                 try await Wine.withLogSession(for: self.bottle) {

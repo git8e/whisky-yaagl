@@ -146,7 +146,7 @@ echo "==> Building Dock icon template"
 "$ROOT/Scripts/build_icon_template.sh" \
     "$PRODUCT/Contents/Resources/WhiskyIconTemplate.dylib"
 
-echo "==> Building experimental audio-follow helper"
+echo "==> Building compatibility audio-follow helper"
 "$ROOT/Scripts/build_audio_follow.sh" \
     "$PRODUCT/Contents/Resources/WhiskyAudioFollow.dylib"
 

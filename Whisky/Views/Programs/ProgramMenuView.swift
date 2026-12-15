@@ -50,10 +50,11 @@ struct ProgramMenuView: View {
                     ? String(localized: "program.gameMode.disable")
                     : String(localized: "program.gameMode.enable")
                 Button(gameModeName, systemImage: "gamecontroller") {
-                    program.gameModeEnabled.toggle()
+                    program.setGameModeEnabled(!program.gameModeEnabled)
                 }
                 .labelStyle(.titleAndIcon)
                 .symbolVariant(program.gameModeEnabled ? .fill : .none)
+                .disabled(program.isLaunching)
             }
         }
     }

@@ -20,30 +20,46 @@ import Foundation
 
 private actor WinePrewarmCoordinator {
     static let shared = WinePrewarmCoordinator()
-    private var tasks: [String: Task<Void, Never>] = [:]
+
+    private struct Entry {
+        let token: UUID
+        let task: Task<Void, Never>
+    }
+
+    private var entries: [String: Entry] = [:]
     private var launching: Set<String> = []
+    private var persistentServers: Set<String> = []
 
     func task(
         for key: String,
         operation: @escaping @Sendable () async -> Void
     ) -> Task<Void, Never> {
-        if let existing = tasks[key] {
-            return existing
+        if let existing = entries[key] {
+            return existing.task
         }
 
-        // A pin can appear while the launch path is already preparing the
+        // A launch can begin while the main interface is preparing the
         // runtime. Do not start a new prewarm in that window.
         if launching.contains(key) {
             return Task {}
         }
 
-        let task = Task.detached(priority: .utility, operation: operation)
-        tasks[key] = task
+        let token = UUID()
+        let task = Task.detached(priority: .utility) {
+            await operation()
+            await WinePrewarmCoordinator.shared.finish(key: key, token: token)
+        }
+        entries[key] = Entry(token: token, task: task)
         return task
     }
 
+    func finish(key: String, token: UUID) {
+        guard entries[key]?.token == token else { return }
+        entries.removeValue(forKey: key)
+    }
+
     func currentTask(for key: String) -> Task<Void, Never>? {
-        tasks[key]
+        entries[key]?.task
     }
 
     func beginLaunch(_ key: String) {
@@ -53,18 +69,67 @@ private actor WinePrewarmCoordinator {
     func endLaunch(_ key: String) {
         launching.remove(key)
     }
+
+    func setPersistentServer(_ persistent: Bool, for key: String) {
+        if persistent {
+            persistentServers.insert(key)
+        } else {
+            persistentServers.remove(key)
+        }
+    }
+
+    func hasPersistentServer(for key: String) -> Bool {
+        persistentServers.contains(key)
+    }
+
+    func reset(_ key: String) -> Task<Void, Never>? {
+        entries[key]?.task.cancel()
+        let task = entries.removeValue(forKey: key)?.task
+        persistentServers.remove(key)
+        return task
+    }
 }
 
 public extension Wine {
-    /// Bring up wineserver/winedevice before the user presses Play.
+    /// How long the prewarmed wineserver stays alive after its last client
+    /// exits. It is long enough to cover the user launching from the main
+    /// window, but bounded so an idle server does not live forever.
+    private static let prewarmPersistentSeconds = 300
+
+    /// Bring up a persistent wineserver/winedevice before the user presses Play.
     ///
-    /// A cold Wine start costs around 5-7 seconds on Apple Silicon. Starting a
-    /// tiny command while the pin grid is visible makes the actual game process
-    /// appear in about a second instead. This is best-effort and runs at most
-    /// once per bottle per Whisky session.
+    /// A cold Wine start costs several seconds on Apple Silicon. The main
+    /// interface starts this once per bottle: it prepares the isolated runtime,
+    /// starts a bounded persistent wineserver, then runs a tiny warm-up command
+    /// so the server is initialized and ready for the game. Best-effort; a
+    /// failed prewarm never blocks launching.
     static func prewarm(bottle: Bottle) async {
         let key = bottle.url.standardizedFileURL.path
         let task = await WinePrewarmCoordinator.shared.task(for: key) {
+            do {
+                try await WineRuntimeManager.ensureIsolatedRuntime(
+                    bottle: bottle,
+                    baseRuntimeId: bottle.settings.wineRuntimeId
+                )
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+
+            let serverResult = startPersistentWineserver(for: bottle, key: key)
+            switch serverResult {
+            case .started:
+                await WinePrewarmCoordinator.shared.setPersistentServer(true, for: key)
+            case .alreadyRunning:
+                // An existing server for this prefix is already usable. Mark
+                // it persistent so post-game and pre-launch waits do not add
+                // the old 8 second idle-exit timeout.
+                await WinePrewarmCoordinator.shared.setPersistentServer(true, for: key)
+            case .failed:
+                await WinePrewarmCoordinator.shared.setPersistentServer(false, for: key)
+            }
+
+            guard !Task.isCancelled else { return }
             _ = try? await Wine.runWine(
                 ["cmd", "/c", "exit"],
                 bottle: bottle,
@@ -74,12 +139,52 @@ public extension Wine {
         }
 
         let timeout = Task {
-            try? await Task.sleep(nanoseconds: 20_000_000_000)
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
             task.cancel()
         }
 
         await task.value
         timeout.cancel()
+    }
+
+    private enum PersistentServerResult {
+        case started
+        case alreadyRunning
+        case failed
+    }
+
+    private static func startPersistentWineserver(
+        for bottle: Bottle,
+        key: String
+    ) -> PersistentServerResult {
+        let process = Process()
+        process.executableURL = WineRuntimeManager.wineserverBinary(bottle: bottle)
+        process.arguments = ["-p\(prewarmPersistentSeconds)"]
+        process.currentDirectoryURL = process.executableURL?.deletingLastPathComponent()
+        process.environment = [
+            "WINEPREFIX": bottle.url.path,
+            "WHISKY_BOTTLE_ID": key,
+            "WINEDEBUG": "-all"
+        ]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+
+        do {
+            try process.run()
+        } catch {
+            return .failed
+        }
+        process.waitUntilExit()
+        switch process.terminationStatus {
+        case 0:
+            return .started
+        case 2:
+            // wineserver returns 2 when a server is already running for this
+            // prefix.
+            return .alreadyRunning
+        default:
+            return .failed
+        }
     }
 
     /// Prevent a new prewarm from starting while a launch is in progress.
@@ -102,5 +207,17 @@ public extension Wine {
             return
         }
         await task.value
+    }
+
+    static func hasPersistentPrewarmServer(bottle: Bottle) async -> Bool {
+        let key = bottle.url.standardizedFileURL.path
+        return await WinePrewarmCoordinator.shared.hasPersistentServer(for: key)
+    }
+
+    static func clearPrewarmState(bottle: Bottle) async {
+        let key = bottle.url.standardizedFileURL.path
+        if let task = await WinePrewarmCoordinator.shared.reset(key) {
+            await task.value
+        }
     }
 }

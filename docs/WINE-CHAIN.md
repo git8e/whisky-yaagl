@@ -78,12 +78,19 @@ Vintner 自己的基础补丁（不再依赖启动器注入 dylib）：
 
 - `0016-winecoreaudio-follow-default-output.diff`：在 `winecoreaudio.drv`
   里监听 macOS 默认输出设备，切换时对正在播放的 shared-mode 输出流执行
-  stop / set `CurrentDevice` / start。`WHISKY_AUDIO_FOLLOW=0` 可关闭。
+  stop / set `CurrentDevice` / start；`0022` 增加轮询兜底。编译进来后始终
+  启用，没有开关或环境变量；旧运行时由启动器回退注入 `WhiskyAudioFollow.dylib`。
 - `0017-winemac-native-app-icon.diff`：在 `winemac.drv` 原来的
   `create_app_icon_images()` 流程里把 Windows 图标渲染成 macOS squircle；
   设置 `WHISKY_DOCK_BOUNCE=1` 时在图标可用后立刻显示 Dock tile 并请求一次
   attention，`WHISKY_DOCK_CLAIM=<file>` 用 `O_EXCL` 保证多进程启动只有一个
-  Dock 图标。
+  Dock 图标。`0020` 保持旧启动器 0.9 秒的取消/重请求节奏，只在出现真正可见
+  的游戏窗口后停止，并且不强制把窗口切到前台；`0023` 在 `bin/wine` 加载器里
+  提前把匹配 `WHISKY_DOCK_GAME` 的游戏进程切换为前台应用，使 Dock tile 在游戏
+  进程启动时出现。
+- `0018-imm32-ime-caret-position.diff` 把 composition caret 传给 `winemac`；
+  `0021-winemac-ime-fallback.diff` 在应用从未报告输入框矩形时，把候选窗口放到
+  聚焦窗口底部居中（约 5/6 高度）。
 
 ### 3.3 DXMT 侧
 
@@ -107,6 +114,11 @@ macdrv_functions = dlsym(RTLD_DEFAULT, "macdrv_functions");
 | `0015-winemetal-new-stub.diff` | ✅ 干净应用 |
 | `0016-winecoreaudio-follow-default-output.diff` | ✅ 干净应用 |
 | `0017-winemac-native-app-icon.diff` | ✅ 干净应用 |
+| `0018-imm32-ime-caret-position.diff` | ✅ 干净应用 |
+| `0020-winemac-launch-bounce.diff` | ✅ 干净应用 |
+| `0021-winemac-ime-fallback.diff` | ✅ 干净应用 |
+| `0022-winecoreaudio-default-output-poll.diff` | ✅ 干净应用 |
+| `0023-loader-early-dock-tile.diff` | ✅ 干净应用 |
 | `0006-winemac-CW-HACK-22435.diff` | ⚠️ 3/4 hunk，`cocoa_window.m` 有 1 个冲突 |
 | 其余 20 个 CrossOver 补丁 | 10 个可用，10 个失败（版本相关） |
 | 22 个 dwproton + 1 个 mf 补丁 | 未测（与 DXMT 无关） |
@@ -142,17 +154,19 @@ macdrv_functions = dlsym(RTLD_DEFAULT, "macdrv_functions");
 
 ## 6. 目标配置：Wine 11.23 + DXMT 0.81
 
-现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r3`，由本项目 CI 在
+现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r9`，由本项目 CI 在
 WineHQ 11.23 上构建，DXMT 0.81 已内置，GStreamer framework/插件/scanner 已随
 runtime 打包，MoltenVK ICD 使用相对 `library_path`。CI 会验证 `winemac` 导出、
 DXMT 文件、自包含性、原生能力标记和 `wine --version`；游戏与反作弊兼容性仍需
 按实际程序测试。
 
-r3 包含原生音频跟随（0016）和原生 Dock 图标（0017），清单中
-`nativeAudioFollow` / `nativeDockIcon` 均为 `true`。r2 保留在清单中作为回退，
-仍使用启动器的 dylib / beacon 路径。r3 已做基础启动验证（Dock claim 文件和
-前台状态），但输出设备切换、模板图标外观、多进程单图标和完整启动动画仍需在
-Whisky 中手动确认。`defaultRuntimeId` 暂不切到 r3，等手动测试通过后再改。
+r9 包含始终启用的原生音频跟随（0016/0022）、原生 Dock 图标（0017）、单游戏
+Dock tile 与 0.9 秒启动弹跳（0020/0023）、IME 底部居中回退（0021），以及
+每个游戏独立 `.app` bundle 的 `vintner-gamemode` helper（支持 Game Mode、
+应用名称和图标）。清单中 `nativeAudioFollow` / `nativeDockIcon` /
+`nativeGameMode` 对 r9 均为 `true`。r8/r7/r6 仍可用；r2/r3 已从下载清单移除。
+旧运行时保留启动器的 dylib / beacon 回退路径。输出设备切换、模板图标外观、
+多进程单图标、完整启动动画和真全屏 Game Mode 仍需在 Whisky 中按实际程序手动确认。
 
 Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 （`Jason2866`、`amuramatsu`、`wineclover12angrymen`、`NoahBPeterson`、`giodotblue`），
@@ -195,8 +209,9 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 | `11.8-dxmt-signed-with-patches` | riverfog7 配方 @ 11.8，yaagl 构建 | `654f547` |
 | `11.8-dxmt-signed` | riverfog7 配方 @ 11.8，dawn-signed 构建 | `0.80`（有签名） |
 | `11.0-1-crossover-signed` | CrossOver 分支，yaagl 构建 | `654f547` |
-| `11.23-devel-dxmt-0.81-r3` | Vintner 构建，WineHQ 11.23，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
-| `11.23-devel-dxmt-0.81-r2` | Vintner 构建，WineHQ 11.23，无原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r9` | Vintner 构建，WineHQ 11.23，原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r8` | Vintner 构建，WineHQ 11.23，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r7` / `r6` | Vintner 历史构建，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `gcenx-11.23` 等 | Gcenx 原版，无补丁 | 不支持 |
 
 这张表就是"来源不一致"的根源：**同一个 Wine 版本号下，可能对应两种构建、

@@ -504,13 +504,28 @@ struct SteamInstallPinView: View {
     }
 }
 
-private struct IOSInstallOverlay: View {
+struct IOSInstallOverlay: View {
     let progress: Double?
     let isRevealing: Bool
+    let isIndeterminate: Bool
+    let cornerRadius: CGFloat
+
+    init(
+        progress: Double?,
+        isRevealing: Bool,
+        isIndeterminate: Bool = false,
+        cornerRadius: CGFloat = 10
+    ) {
+        self.progress = progress
+        self.isRevealing = isRevealing
+        self.isIndeterminate = isIndeterminate
+        self.cornerRadius = cornerRadius
+    }
 
     @State private var startupProgress: Double = 0
     @State private var ringScale: Double = 0.16
     @State private var reveal: Double = 0
+    @State private var sweepProgress: Double = 0
 
     private var targetProgress: Double {
         min(max(progress ?? 0, 0), 1)
@@ -518,6 +533,10 @@ private struct IOSInstallOverlay: View {
 
     private var displayProgress: Double {
         max(targetProgress, startupProgress)
+    }
+
+    private var sectorProgress: Double {
+        isIndeterminate ? sweepProgress : displayProgress
     }
 
     private var trackOuter: Double {
@@ -538,7 +557,7 @@ private struct IOSInstallOverlay: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(.black.opacity(0.46))
 
             // The transparent sector grows through the mask like the iOS
@@ -546,12 +565,12 @@ private struct IOSInstallOverlay: View {
             // icon shows through; a solid centre only belongs to the paused
             // state in the original animation.
             RingSector(
-                progress: displayProgress,
+                progress: sectorProgress,
                 innerRatio: 0,
                 outerRatio: cutoutOuter
             )
             .fill(.white, style: FillStyle(eoFill: true))
-            .animation(.linear(duration: 0.22), value: targetProgress)
+            .animation(isIndeterminate ? nil : .linear(duration: 0.22), value: targetProgress)
             .blendMode(.destinationOut)
 
             // The ring is a transparent cutout in the mask, not a painted
@@ -566,7 +585,7 @@ private struct IOSInstallOverlay: View {
             .blendMode(.destinationOut)
         }
         .compositingGroup()
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .onAppear {
             startInstallAnimation()
         }
@@ -582,11 +601,21 @@ private struct IOSInstallOverlay: View {
         startupProgress = 0
         ringScale = 0.16
         reveal = 0
+        sweepProgress = 0
 
         // The ring appears first, growing from the centre like the iOS
         // install indicator, then the first sector starts sweeping.
         withAnimation(.easeOut(duration: 0.35)) {
             ringScale = 1
+        }
+
+        if isIndeterminate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                withAnimation(.linear(duration: 1.05).repeatForever(autoreverses: false)) {
+                    sweepProgress = 1
+                }
+            }
+            return
         }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
@@ -597,7 +626,7 @@ private struct IOSInstallOverlay: View {
     }
 }
 
-private struct RingSector: Shape {
+struct RingSector: Shape {
     var progress: Double
     var innerRatio: Double
     var outerRatio: Double

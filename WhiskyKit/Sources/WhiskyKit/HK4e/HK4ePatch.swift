@@ -94,7 +94,7 @@ public enum HK4ePatch {
         let gameDir = exeURL.deletingLastPathComponent()
         let info = HK4eGame.detect(bottle: bottle, executableURL: exeURL)
 
-        // A pin-grid prewarm and a game launch can both prepare the isolated
+        // The main-interface prewarm and a game launch can both prepare the isolated
         // runtime. Finish the prewarm before replacing runtime/prefix files;
         // when no HoYoPlay launcher shares the server, also let it exit.
         await Wine.waitForPrewarm(bottle: bottle)

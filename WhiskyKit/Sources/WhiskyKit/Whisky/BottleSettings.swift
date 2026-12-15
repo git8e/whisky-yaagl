@@ -100,8 +100,6 @@ public struct BottleWineConfig: Codable, Equatable {
     var proxyPort: String = ""
     var runtimeId: String = WineRuntimes.whiskyDefaultId
     var winemacClipCursorResetFix: Bool = false
-    // Experimental: keep Wine's audio on the macOS system default output.
-    var audioFollowEnabled: Bool = false
 
     public init() {}
 
@@ -119,10 +117,6 @@ public struct BottleWineConfig: Codable, Equatable {
         self.winemacClipCursorResetFix = try container.decodeIfPresent(
             Bool.self,
             forKey: .winemacClipCursorResetFix
-        ) ?? false
-        self.audioFollowEnabled = try container.decodeIfPresent(
-            Bool.self,
-            forKey: .audioFollowEnabled
         ) ?? false
     }
     // swiftlint:enable line_length
@@ -358,12 +352,6 @@ public struct BottleSettings: Codable, Equatable {
     public var winemacClipCursorResetFixEnabled: Bool {
         get { return wineConfig.winemacClipCursorResetFix }
         set { wineConfig.winemacClipCursorResetFix = newValue }
-    }
-
-    /// Experimental: keep the running game on the macOS system default audio output.
-    public var audioFollowEnabled: Bool {
-        get { return wineConfig.audioFollowEnabled }
-        set { wineConfig.audioFollowEnabled = newValue }
     }
 
     public var gamePreset: BottleGamePreset {

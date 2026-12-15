@@ -53,13 +53,20 @@ struct ProgramIconView: View {
     @State private var image: Image?
 
     var body: some View {
-        Group {
-            if let image {
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-            } else {
-                Color.clear
+        ZStack {
+            Group {
+                if let image {
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: size, height: size)
+
+            if program.isPreparingGameMode {
+                GameModePreparationOverlay(size: size)
             }
         }
         .frame(width: size, height: size)
@@ -78,6 +85,36 @@ struct ProgramIconView: View {
             image = await Task.detached {
                 ProgramIcon.image(for: program)
             }.value
+        }
+    }
+}
+
+/// Shows the standard install ring only if Game Mode preparation is still
+/// running after a short delay, so quick cached refreshes do not flicker.
+struct GameModePreparationOverlay: View {
+    let size: CGFloat
+    @State private var isPresented = false
+
+    var body: some View {
+        Group {
+            if isPresented {
+                IOSInstallOverlay(
+                    progress: nil,
+                    isRevealing: false,
+                    isIndeterminate: true,
+                    cornerRadius: min(10, size / 5)
+                )
+                .frame(width: size, height: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .task {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeIn(duration: 0.12)) {
+                isPresented = true
+            }
         }
     }
 }
@@ -124,7 +161,9 @@ struct PinView: View {
                 .scaleEffect(opening ? 1.8 : 1)
                 .opacity(opening ? 0 : 1)
 
-                if isStarting {
+                if program.isPreparingGameMode {
+                    GameModePreparationOverlay(size: PinLayout.iconContentSize)
+                } else if isStarting {
                     ZStack {
                         RoundedRectangle(cornerRadius: 13)
                             .fill(.black.opacity(0.18))
@@ -187,12 +226,6 @@ struct PinView: View {
                 ProgramIcon.image(for: program)
             }
             self.image = await task.value
-        }
-        .task {
-            // Start wineserver/winedevice while the user is still choosing a
-            // pin. The actual game process then starts in about a second
-            // instead of paying Wine's cold-start cost after the click.
-            await Wine.prewarm(bottle: bottle)
         }
         .onChange(of: name) {
             guard let currentURL = pin.url,

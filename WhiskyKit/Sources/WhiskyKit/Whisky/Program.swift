@@ -67,6 +67,84 @@ public final class Program: ObservableObject, Equatable, Hashable, Identifiable,
         set { settings.gameModeEnabled = newValue }
     }
 
+    /// Toggle Game Mode and immediately prepare/refresh the per-game bundle so
+    /// the work happens when the setting changes instead of on first launch.
+    @MainActor
+    public func setGameModeEnabled(_ enabled: Bool) {
+        guard gameModeEnabled != enabled else { return }
+        gameModeEnabled = enabled
+        scheduleGameModePreparation()
+    }
+
+    @MainActor
+    private func scheduleGameModePreparation() {
+        guard WineGameMode.requiresBundle(for: bottle) else {
+            isPreparingGameMode = false
+            return
+        }
+
+        let previousTask = gameModePreparationTask
+        let enabled = gameModeEnabled
+        let program = self
+        let bottle = self.bottle
+        gameModePreparationGeneration += 1
+        let generation = gameModePreparationGeneration
+        isPreparingGameMode = true
+
+        gameModePreparationTask = Task { @MainActor [weak self] in
+            await previousTask?.value
+            if Task.isCancelled {
+                self?.finishGameModePreparation(generation: generation)
+                return
+            }
+            // Do not race an in-flight runtime isolation/copy. The main
+            // interface starts the prewarm when the bottle opens; wait for it
+            // before the helper touches the runtime tree. Then target the
+            // bottle's isolated runtime copy so the shared base runtime stays
+            // untouched and no duplicate LaunchServices bundle is registered.
+            await Wine.waitForPrewarm(bottle: bottle)
+            if Task.isCancelled {
+                self?.finishGameModePreparation(generation: generation)
+                return
+            }
+            do {
+                try await WineRuntimeManager.ensureIsolatedRuntime(
+                    bottle: bottle,
+                    baseRuntimeId: bottle.settings.wineRuntimeId
+                )
+            } catch {
+                self?.finishGameModePreparation(generation: generation)
+                return
+            }
+            if Task.isCancelled {
+                self?.finishGameModePreparation(generation: generation)
+                return
+            }
+            _ = await Task.detached(priority: .userInitiated) {
+                WineGameMode.prepareBundle(
+                    for: program,
+                    bottle: bottle,
+                    gameModeEnabled: enabled
+                )
+            }.value
+            self?.finishGameModePreparation(generation: generation)
+        }
+    }
+
+    @MainActor
+    private func finishGameModePreparation(generation: Int) {
+        guard gameModePreparationGeneration == generation else { return }
+        isPreparingGameMode = false
+        gameModePreparationTask = nil
+    }
+
+    /// Wait for an in-flight eager Game Mode preparation before launching.
+    public func waitForGameModePreparation() async {
+        while let task = await MainActor.run(body: { self.gameModePreparationTask }) {
+            await task.value
+        }
+    }
+
     /// Icon shown in the main window for this program. This is the same image
     /// the pins and Installed Programs views use.
     public var launchIcon: NSImage? {
@@ -106,6 +184,12 @@ public final class Program: ObservableObject, Equatable, Hashable, Identifiable,
     @Published public var isLaunching: Bool = false
     @Published public var hasVisibleWindow: Bool = false
     @Published public var lastExitCode: Int? = nil
+    /// True while an eager Game Mode bundle refresh is running. The UI uses
+    /// this after a short delay to show the install-ring animation.
+    @Published public var isPreparingGameMode: Bool = false
+
+    private var gameModePreparationTask: Task<Void, Never>?
+    private var gameModePreparationGeneration: Int = 0
 
     /// True only while the app is starting and its window has not appeared yet.
     /// `isLaunching` intentionally stays true for the lifetime of a game so a

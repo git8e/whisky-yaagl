@@ -69,7 +69,6 @@ final class BottleVM: ObservableObject, @unchecked Sendable {
         initialHKRPGRegion: HKRPGGame.Region = .os,
         initialHKRPGLaunchFixBlockNetwork: Bool = false,
         initialWinemacClipCursorResetFix: Bool = false,
-        initialAudioFollow: Bool = false,
         initialProxyEnabled: Bool = false,
         initialProxyHost: String = "",
         initialProxyPort: String = "",
@@ -108,7 +107,6 @@ final class BottleVM: ObservableObject, @unchecked Sendable {
 
                 bottle.settings.wineRuntimeId = wineRuntimeId
                 bottle.settings.winemacClipCursorResetFixEnabled = initialWinemacClipCursorResetFix
-                bottle.settings.audioFollowEnabled = initialAudioFollow
                 try await WineRuntimeManager.ensureInstalled(
                     runtimeId: wineRuntimeId,
                     localArchive: wineArchiveURL,

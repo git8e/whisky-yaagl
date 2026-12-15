@@ -1,15 +1,15 @@
 #!/bin/bash
 #
-# Builds the experimental "follow the macOS system output device" dylib that
-# Whisky can inject into Wine.
+# Builds the compatibility "follow the macOS system output device" dylib that
+# Whisky injects into older Wine runtimes (new runtimes implement this natively).
 #
 # Wine's CoreAudio driver binds a render stream to the output device that was
 # the system default when the stream started. This shim retargets running
 # streams when the default changes, so a game keeps making sound after the user
 # switches to headphones, AirPods, HDMI, and so on.
 #
-# It is never injected unless the opt-in flag is enabled, so a missing or
-# broken build cannot affect normal launches.
+# Omitted for runtimes with the native implementation; older runtimes always
+# receive it. Enabling or disabling audio-follow requires no user setting.
 #
 # Usage: Scripts/build_audio_follow.sh <output.dylib>
 

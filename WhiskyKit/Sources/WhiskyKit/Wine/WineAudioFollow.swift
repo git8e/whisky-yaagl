@@ -2,8 +2,7 @@
 //  WineAudioFollow.swift
 //  WhiskyKit
 //
-//  Experimental, opt-in support for keeping a running game's audio on the
-//  macOS system default output device.
+//  Keep a running game's audio on the macOS system default output device.
 //
 //  This file is part of Whisky.
 //
@@ -12,21 +11,12 @@ import Foundation
 
 /// Keeps a running game's audio on the macOS system default output device.
 ///
-/// New runtimes implement this in `winecoreaudio.drv` (patch `0016`). Older
-/// runtimes fall back to injecting `WhiskyAudioFollow.dylib`. The feature is
-/// controlled by the per-bottle `audioFollowEnabled` setting and is off by
-/// default. The launcher always sets `WHISKY_AUDIO_FOLLOW` (old runtimes ignore
-/// it) so the setting also wins for a newer runtime whose manifest has not been
-/// refreshed yet.
+/// New runtimes implement this unconditionally in `winecoreaudio.drv`
+/// (patch `0016`). Older runtimes fall back to injecting
+/// `WhiskyAudioFollow.dylib`; there is no user setting or environment flag.
 public enum WineAudioFollow {
     static let dylibName = "WhiskyAudioFollow.dylib"
     private static let environmentKey = "DYLD_INSERT_LIBRARIES"
-    private static let nativeEnvironmentKey = "WHISKY_AUDIO_FOLLOW"
-
-    /// Whether the helper should be injected for this bottle.
-    public static func isEnabled(for bottle: Bottle?) -> Bool {
-        bottle?.settings.audioFollowEnabled ?? false
-    }
 
     /// The helper inside the app bundle, if it was built and shipped.
     static func libraryURL() -> URL? {
@@ -52,51 +42,23 @@ public enum WineAudioFollow {
         }
     }
 
-    /// Append the helper to `DYLD_INSERT_LIBRARIES` when the feature is on.
+    /// Add the compatibility helper for older runtimes.
     ///
-    /// This mirrors the Dock icon template injection so both libraries can
-    /// coexist in the same process.
+    /// Runtimes with the native implementation must never also load the old
+    /// dylib: strip it from any inherited environment and return. Older
+    /// runtimes always receive the fallback helper; a missing helper is
+    /// ignored so unrelated launches are unaffected.
     public static func add(to environment: inout [String: String], bottle: Bottle?) {
+        stripHelper(from: &environment)
+
         let nativeRuntime = bottle.flatMap {
             WineRuntimes.runtime(id: $0.settings.wineRuntimeId)
         }?.nativeAudioFollow == true
-        let enabled = isEnabled(for: bottle)
+        if nativeRuntime { return }
 
-        // A caller may hand us an environment that already contains the
-        // fallback helper (for example after switching runtimes). Remove it so
-        // the native and fallback implementations can never run together.
-        stripHelper(from: &environment)
-
-        if nativeRuntime {
-            environment[nativeEnvironmentKey] = enabled ? "1" : "0"
-            if let debug = ProcessInfo.processInfo.environment["WHISKY_AUDIO_FOLLOW_DEBUG"],
-               !debug.isEmpty,
-               debug != "0" {
-                environment["WHISKY_AUDIO_FOLLOW_DEBUG"] = "1"
-            }
-            return
-        }
-
-        // Unknown/newer runtimes may contain the native follower even when the
-        // manifest has not been refreshed yet. Keep the setting authoritative
-        // and make sure a fallback dylib and the native path never both act.
-        if !enabled {
-            environment[nativeEnvironmentKey] = "0"
-            return
-        }
-        environment[nativeEnvironmentKey] = "0"
         guard let library = libraryURL() else { return }
-
         let path = library.path(percentEncoded: false)
         let existing = environment[environmentKey] ?? ""
         environment[environmentKey] = existing.isEmpty ? path : "\(path):\(existing)"
-
-        // Optional diagnostics: pass the debug flag through to the Wine session
-        // log when the user starts the launcher with it set.
-        if let debug = ProcessInfo.processInfo.environment["WHISKY_AUDIO_FOLLOW_DEBUG"],
-           !debug.isEmpty,
-           debug != "0" {
-            environment["WHISKY_AUDIO_FOLLOW_DEBUG"] = "1"
-        }
     }
 }

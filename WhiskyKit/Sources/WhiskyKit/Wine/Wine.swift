@@ -120,6 +120,12 @@ public class Wine {
     ) async throws {
         await waitForPrewarm(bottle: bottle)
         await waitForWineserverToExitIfIdle(bottle: bottle)
+        // The main interface prewarm normally prepared this already, but a
+        // launch must not depend on that view having appeared.
+        try await WineRuntimeManager.ensureIsolatedRuntime(
+            bottle: bottle,
+            baseRuntimeId: bottle.settings.wineRuntimeId
+        )
 
         let launchedProgram = bottle.programs
             .first(where: { $0.url.isSameFile(as: url) })
@@ -390,6 +396,9 @@ public class Wine {
     /// detached task was often cancelled when the app exited, leaving HYP/CEF
     /// and wineserver processes behind.
     public static func killBottleAndWait(bottle: Bottle, timeout: TimeInterval = 2.0) async {
+        // Stop/cancel an in-flight prewarm before sending -k, so a prewarm
+        // cannot start a new persistent server after the kill has finished.
+        await clearPrewarmState(bottle: bottle)
         await Task.detached(priority: .userInitiated) {
             killBottleSynchronously(bottle: bottle, timeout: timeout)
         }.value
@@ -402,6 +411,10 @@ public class Wine {
         bottle: Bottle, timeout: TimeInterval = 8.0
     ) async {
         guard !HoYoPlayLaunch.hasLauncherProcesses() else { return }
+        // A prewarmed server is intentionally persistent for a bounded time;
+        // waiting for it to exit here would add a fixed delay to every launch
+        // and post-game cleanup. Shut it down explicitly with -k when needed.
+        if await hasPersistentPrewarmServer(bottle: bottle) { return }
         await waitForWineserverToExit(bottle: bottle, timeout: timeout)
     }
 

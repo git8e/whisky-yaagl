@@ -52,19 +52,24 @@ public enum WineDockIcon {
         environment: inout [String: String]
     ) -> Bool {
         if gameModeLoader != nil {
-            return prepare(
-                for: bottle,
-                displayName: displayName,
-                environment: &environment
-            )
+            // The runtime bundle owns the Dock tile. Always skip the legacy
+            // beacon here, even if a future manifest forgets nativeDockIcon.
+            environment["WHISKY_DOCK_BOUNCE"] = "1"
+            if let displayName, !displayName.isEmpty {
+                environment["WHISKY_DOCK_NAME"] = displayName
+            }
+            ensureDockClaim(in: &environment)
+            return true
         }
         if WineGameMode.requiresBundle(for: bottle) {
+            // A bundle-capable runtime whose helper failed must not fall back
+            // to the legacy launch beacon either.
             return true
         }
         return prepare(for: bottle, environment: &environment)
     }
 
-    /// Add the opt-in environment needed by the runtime bundle and return
+    /// Add the native launch environment needed by the runtime and return
     /// whether the caller should skip `WineLaunchBundle`.
     ///
     /// `WHISKY_DOCK_CLAIM` is unique per launch. Wine uses it with `O_EXCL` so
@@ -81,14 +86,19 @@ public enum WineDockIcon {
         if let displayName, !displayName.isEmpty {
             environment["WHISKY_DOCK_NAME"] = displayName
         }
-        if environment["WHISKY_DOCK_CLAIM"] == nil {
-            let claim = FileManager.default.temporaryDirectory
-                .appending(
-                    path: "whisky-dock-\(UUID().uuidString).claim",
-                    directoryHint: .notDirectory
-                )
-            environment["WHISKY_DOCK_CLAIM"] = claim.path(percentEncoded: false)
-        }
+        ensureDockClaim(in: &environment)
         return true
+    }
+
+    /// Assign one claim path per launch. Wine's loader and winemac.drv use it
+    /// with O_EXCL so multi-process games publish exactly one Dock tile.
+    private static func ensureDockClaim(in environment: inout [String: String]) {
+        guard environment["WHISKY_DOCK_CLAIM"] == nil else { return }
+        let claim = FileManager.default.temporaryDirectory
+            .appending(
+                path: "whisky-dock-\(UUID().uuidString).claim",
+                directoryHint: .notDirectory
+            )
+        environment["WHISKY_DOCK_CLAIM"] = claim.path(percentEncoded: false)
     }
 }

@@ -1,7 +1,7 @@
 /*
  * WhiskyAudioFollow.c
  *
- * Experimental, opt-in helper injected into the Wine process.
+ * Compatibility helper injected into older Wine processes.
  *
  * Wine's CoreAudio driver binds each shared-mode render stream to the physical
  * output device that happened to be the macOS default when the stream was
@@ -15,8 +15,8 @@
  * `kAudioHardwarePropertyDefaultOutputDevice`. On a change it retargets every
  * playing unit to the new default device (stop -> set CurrentDevice -> start).
  *
- * It never changes game behaviour unless the launcher explicitly injects it
- * (Whisky only adds it to DYLD_INSERT_LIBRARIES when the opt-in flag is on).
+ * Whisky adds it to DYLD_INSERT_LIBRARIES for runtimes that do not implement
+ * audio-follow natively; the native implementation is always enabled.
  * All failures are silent: if anything goes wrong the process behaves as if
  * the shim were not present.
  *

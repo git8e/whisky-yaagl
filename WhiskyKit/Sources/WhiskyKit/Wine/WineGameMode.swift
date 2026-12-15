@@ -30,6 +30,7 @@ import os.log
 public enum WineGameMode {
     private static let logger = Logger.wineKit
     private static let helperName = "vintner-gamemode"
+    private static let helperLock = NSLock()
 
     /// Whether this bottle's runtime is bundle-capable, even if the helper is
     /// missing from the installed copy. Launch code uses this to avoid falling
@@ -47,28 +48,33 @@ public enum WineGameMode {
         requiresBundle(for: bottle) && helperURL(for: bottle) != nil
     }
 
-    /// Prepare the game's bundle and return the loader the caller should run.
+    /// Build or refresh the game's bundle and return its loader path.
     ///
-    /// `environment` receives `WINELOADER` so Wine's child processes re-exec
-    /// from the same bundle, plus the small Dock hints consumed by
-    /// `winemac.drv`. The helper is synchronous; it only writes/caches a small
-    /// bundle and does not start Wine.
-    public static func prepare(
+    /// This is synchronous and does not start Wine. It is called both when the
+    /// user toggles Game Mode in the UI (so the bundle is ready before launch)
+    /// and from the launch path as a final guarantee. The lock serializes
+    /// toggles and launches that touch the same key directory.
+    @discardableResult
+    public static func prepareBundle(
         for program: Program,
         bottle: Bottle,
-        environment: inout [String: String]
+        gameModeEnabled: Bool? = nil
     ) -> URL? {
+        helperLock.lock()
+        defer { helperLock.unlock() }
+
         guard supports(for: bottle), let helper = helperURL(for: bottle) else {
             return nil
         }
 
         let iconURL = writeIcon(for: program)
         let key = stableKey(for: program.url)
+        let enabled = gameModeEnabled ?? program.gameModeEnabled
         var arguments = [
             "--exe", program.url.path(percentEncoded: false),
             "--name", program.launchDisplayName,
             "--key", key,
-            "--game-mode", program.gameModeEnabled ? "1" : "0"
+            "--game-mode", enabled ? "1" : "0"
         ]
         if let iconURL {
             arguments += ["--icon", iconURL.path(percentEncoded: false)]
@@ -108,7 +114,24 @@ public enum WineGameMode {
             logger.error("Game Mode helper returned no executable loader")
             return nil
         }
+        return URL(fileURLWithPath: loader)
+    }
 
+    /// Prepare the game's bundle and return the loader the caller should run.
+    ///
+    /// `environment` receives `WINELOADER` so Wine's child processes re-exec
+    /// from the same bundle, plus the small Dock hints consumed by
+    /// `winemac.drv`.
+    public static func prepare(
+        for program: Program,
+        bottle: Bottle,
+        environment: inout [String: String]
+    ) -> URL? {
+        guard let loaderURL = prepareBundle(for: program, bottle: bottle) else {
+            return nil
+        }
+
+        let loader = loaderURL.path(percentEncoded: false)
         environment["WINELOADER"] = loader
         environment["WHISKY_DOCK_GAME"] = program.url.lastPathComponent
         environment["WHISKY_DOCK_BOUNCE"] = "1"
@@ -126,7 +149,7 @@ public enum WineGameMode {
         } else {
             environment["DYLD_FALLBACK_LIBRARY_PATH"] = runtimeLibraryFallback
         }
-        return URL(fileURLWithPath: loader)
+        return loaderURL
     }
 
     private static func helperURL(for bottle: Bottle) -> URL? {

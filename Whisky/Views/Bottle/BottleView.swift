@@ -200,6 +200,10 @@ struct BottleView: View {
                 refreshHoYoPlayInstalledState()
                 refreshSteamInstalledState()
             }
+            .task(id: bottle.url) {
+                guard bottle.isAvailable, !bottle.inFlight else { return }
+                await Wine.prewarm(bottle: bottle)
+            }
             .disabled(!bottle.isAvailable)
             .navigationTitle(bottle.settings.name)
             .sheet(isPresented: $showWinetricksSheet) {
