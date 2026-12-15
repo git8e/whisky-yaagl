@@ -546,7 +546,17 @@ public class Wine {
             WineAudioFollow.add(to: &result, bottle: bottle)
             return result
         }
+        let mediaFallback = result["DYLD_FALLBACK_LIBRARY_PATH"]
         result.merge(environment, uniquingKeysWith: { $1 })
+        if let mediaFallback, !mediaFallback.isEmpty {
+            if let launchFallback = result["DYLD_FALLBACK_LIBRARY_PATH"], !launchFallback.isEmpty {
+                if launchFallback != mediaFallback {
+                    result["DYLD_FALLBACK_LIBRARY_PATH"] = launchFallback + ":" + mediaFallback
+                }
+            } else {
+                result["DYLD_FALLBACK_LIBRARY_PATH"] = mediaFallback
+            }
+        }
         addIconTemplateLibrary(to: &result, bottle: bottle)
         WineAudioFollow.add(to: &result, bottle: bottle)
         return result

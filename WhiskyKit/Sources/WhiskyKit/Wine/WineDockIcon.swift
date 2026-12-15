@@ -20,11 +20,11 @@ import Foundation
 
 /// Native Dock icon and startup feedback implemented by `winemac.drv`.
 ///
-/// The Vintner runtime (revision 7 and later) launches games through a
+/// The Vintner runtime (revision 8 and later) launches games through a
 /// per-game application bundle, so the Dock gets the correct name and icon
-/// from LaunchServices. `winemac.drv` then publishes the game process's tile
-/// immediately and bounces it until the first window appears. Older runtimes
-/// keep the launch beacon path.
+/// from LaunchServices. The Wine loader publishes the tile at game-process
+/// start, and `winemac.drv` bounces it until the first window appears. Older
+/// runtimes keep the launch beacon path.
 public enum WineDockIcon {
     /// Whether the selected runtime can own the Dock tile from the Wine process.
     public static func supportsNativeDock(for bottle: Bottle) -> Bool {
@@ -40,9 +40,11 @@ public enum WineDockIcon {
 
     /// Select the native Dock path for a launch.
     ///
-    /// Bundle-capable runtimes must use the bundle loader. If the helper
-    /// failed, return `false` so the caller falls back to the launch beacon.
-    /// Runtimes that predate the bundle keep their native icon path.
+    /// Bundle-capable runtimes use the bundle loader when the helper returned
+    /// one. Even if the helper failed, they never fall back to the legacy
+    /// launch beacon or the injected icon library: the old path is disabled
+    /// for these runtimes. Runtimes that predate the bundle keep their native
+    /// icon path.
     public static func prepare(
         for bottle: Bottle,
         gameModeLoader: URL?,
@@ -56,7 +58,9 @@ public enum WineDockIcon {
                 environment: &environment
             )
         }
-        guard !WineGameMode.requiresBundle(for: bottle) else { return false }
+        if WineGameMode.requiresBundle(for: bottle) {
+            return true
+        }
         return prepare(for: bottle, environment: &environment)
     }
 

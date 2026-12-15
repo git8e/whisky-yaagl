@@ -112,6 +112,20 @@ public enum WineGameMode {
         environment["WINELOADER"] = loader
         environment["WHISKY_DOCK_GAME"] = program.url.lastPathComponent
         environment["WHISKY_DOCK_BOUNCE"] = "1"
+        // The bundle loader lives two directories below the .app root. Wine's
+        // unix modules use @loader_path/../../ rpaths and dlopen() some
+        // libraries (FreeType, for example) by leaf name, so the runtime's
+        // lib directory must be on the fallback search path as well.
+        let runtimeLibraryFallback = WineRuntimeManager.effectiveWineRoot(bottle: bottle)
+            .appending(path: "lib", directoryHint: .isDirectory)
+            .path(percentEncoded: false)
+        if let existing = environment["DYLD_FALLBACK_LIBRARY_PATH"], !existing.isEmpty {
+            if existing != runtimeLibraryFallback {
+                environment["DYLD_FALLBACK_LIBRARY_PATH"] = runtimeLibraryFallback + ":" + existing
+            }
+        } else {
+            environment["DYLD_FALLBACK_LIBRARY_PATH"] = runtimeLibraryFallback
+        }
         return URL(fileURLWithPath: loader)
     }
 
