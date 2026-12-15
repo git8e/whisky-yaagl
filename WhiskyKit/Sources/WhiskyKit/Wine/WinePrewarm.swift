@@ -117,13 +117,15 @@ public extension Wine {
             guard !Task.isCancelled else { return }
 
             let serverResult = startPersistentWineserver(for: bottle, key: key)
+            // A reset (e.g. kill/maintenance) may have cancelled this task
+            // while wineserver was starting. Do not repopulate persistent
+            // state after reset has already removed it.
+            guard !Task.isCancelled else { return }
             switch serverResult {
-            case .started:
-                await WinePrewarmCoordinator.shared.setPersistentServer(true, for: key)
-            case .alreadyRunning:
-                // An existing server for this prefix is already usable. Mark
-                // it persistent so post-game and pre-launch waits do not add
-                // the old 8 second idle-exit timeout.
+            case .started, .alreadyRunning:
+                // A started or pre-existing server for this prefix is now
+                // usable. Mark it persistent so post-game and pre-launch waits
+                // do not add the old 8 second idle-exit timeout.
                 await WinePrewarmCoordinator.shared.setPersistentServer(true, for: key)
             case .failed:
                 await WinePrewarmCoordinator.shared.setPersistentServer(false, for: key)
