@@ -38,8 +38,9 @@ struct HoYoPlayInstallPinView: View {
     }
 
     /// Use the installed pin's squircle treatment and slot size so the icon
-    /// does not look smaller than the other pins, with a grayscale filter
-    /// while the pre-install action is still pending.
+    /// does not look smaller than the other pins. Keep it grayscale while
+    /// idle; once the download starts, show the full-colour icon under the
+    /// progress overlay so the revealed sector turns colourful.
     private static let installIcon: Image = {
         guard let source = NSImage(named: "HoYoPlayIcon"),
               let templated = AppIconTemplate.templated(source) else {
@@ -58,7 +59,8 @@ struct HoYoPlayInstallPinView: View {
                     Self.installIcon
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .grayscale(1)
+                        .grayscale(isWorking ? 0 : 1)
+                        .animation(.easeInOut(duration: 0.2), value: isWorking)
                         .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
 
                     if isWorking {
@@ -322,7 +324,8 @@ struct SteamInstallPinView: View {
     }
 
     /// Match the HoYoPlay install pin: the real Steam program icon in the
-    /// normal squircle slot, shown in grayscale until installation finishes.
+    /// normal squircle slot, grayscale while idle and full colour under the
+    /// download progress overlay.
     private static let installIcon: Image = {
         guard let source = NSImage(named: "SteamIcon"),
               let templated = AppIconTemplate.templated(source) else {
@@ -341,7 +344,8 @@ struct SteamInstallPinView: View {
                     Self.installIcon
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .grayscale(1)
+                        .grayscale(isWorking ? 0 : 1)
+                        .animation(.easeInOut(duration: 0.2), value: isWorking)
                         .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
 
                     if isWorking {
