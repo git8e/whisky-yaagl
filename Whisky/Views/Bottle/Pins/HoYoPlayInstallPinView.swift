@@ -20,6 +20,29 @@ import AppKit
 import SwiftUI
 import WhiskyKit
 
+/// Mask treatment midway between the old black-and-white install icon and
+/// the previous translucent black overlay: half desaturated and mildly dimmed.
+/// Applied identically at idle and while working so the download start never
+/// swaps the icon treatment; progress cutouts reveal the untinted colour icon.
+private enum InstallMaskStyle {
+    static let grayscale = 0.5
+    static let tint = Color(white: 0.78)
+}
+
+private struct InstallMaskIcon: View {
+    let icon: Image
+    let size: CGFloat
+
+    var body: some View {
+        icon
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .grayscale(InstallMaskStyle.grayscale)
+            .colorMultiply(InstallMaskStyle.tint)
+            .frame(width: size, height: size)
+    }
+}
+
 struct HoYoPlayInstallPinView: View {
     @ObservedObject var bottle: Bottle
     let info: HoYoPlayContent
@@ -38,9 +61,9 @@ struct HoYoPlayInstallPinView: View {
     }
 
     /// Use the installed pin's squircle treatment and slot size so the icon
-    /// does not look smaller than the other pins. Keep it grayscale while
-    /// idle; once the download starts, show the full-colour icon under the
-    /// progress overlay so the revealed sector turns colourful.
+    /// does not look smaller than the other pins. The muted mask icon is the
+    /// same while idle and downloading; progress cutouts reveal the
+    /// full-colour icon underneath without changing the baseline appearance.
     private static let installIcon: Image = {
         guard let source = NSImage(named: "HoYoPlayIcon"),
               let templated = AppIconTemplate.templated(source) else {
@@ -56,16 +79,31 @@ struct HoYoPlayInstallPinView: View {
         } label: {
             VStack(spacing: PinLayout.iconLabelSpacing) {
                 ZStack {
-                    Self.installIcon
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .grayscale(isWorking ? 0 : 1)
-                        .animation(.easeInOut(duration: 0.2), value: isWorking)
-                        .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
-
                     if isWorking {
-                        IOSInstallOverlay(progress: progress, isRevealing: isRevealing)
-                            .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
+                        Self.installIcon
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
+
+                        InstallMaskIcon(
+                            icon: Self.installIcon,
+                            size: PinLayout.iconSize
+                        )
+                        .mask {
+                            InstallRevealMask(
+                                progress: progress,
+                                isRevealing: isRevealing
+                            )
+                            .frame(
+                                width: PinLayout.iconArtworkSize,
+                                height: PinLayout.iconArtworkSize
+                            )
+                        }
+                    } else {
+                        InstallMaskIcon(
+                            icon: Self.installIcon,
+                            size: PinLayout.iconSize
+                        )
                     }
                 }
                 .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
@@ -324,8 +362,8 @@ struct SteamInstallPinView: View {
     }
 
     /// Match the HoYoPlay install pin: the real Steam program icon in the
-    /// normal squircle slot, grayscale while idle and full colour under the
-    /// download progress overlay.
+    /// normal squircle slot, muted mask treatment as the baseline with progress
+    /// cutouts revealing the full-colour icon.
     private static let installIcon: Image = {
         guard let source = NSImage(named: "SteamIcon"),
               let templated = AppIconTemplate.templated(source) else {
@@ -341,16 +379,31 @@ struct SteamInstallPinView: View {
         } label: {
             VStack(spacing: PinLayout.iconLabelSpacing) {
                 ZStack {
-                    Self.installIcon
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .grayscale(isWorking ? 0 : 1)
-                        .animation(.easeInOut(duration: 0.2), value: isWorking)
-                        .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
-
                     if isWorking {
-                        IOSInstallOverlay(progress: progress, isRevealing: isRevealing)
-                            .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
+                        Self.installIcon
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
+
+                        InstallMaskIcon(
+                            icon: Self.installIcon,
+                            size: PinLayout.iconSize
+                        )
+                        .mask {
+                            InstallRevealMask(
+                                progress: progress,
+                                isRevealing: isRevealing
+                            )
+                            .frame(
+                                width: PinLayout.iconArtworkSize,
+                                height: PinLayout.iconArtworkSize
+                            )
+                        }
+                    } else {
+                        InstallMaskIcon(
+                            icon: Self.installIcon,
+                            size: PinLayout.iconSize
+                        )
                     }
                 }
                 .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
@@ -523,6 +576,94 @@ struct SteamInstallPinView: View {
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             NSWorkspace.shared.open(SteamInstall.manualDownloadURL)
+        }
+    }
+}
+
+/// Reveal mask for the install pins. Idle install pins use the muted
+/// InstallMaskIcon; while working, that same muted icon sits over a
+/// full-colour copy and this mask cuts the progress ring/sector out of the
+/// muted layer. Keeping the muted icon as the baseline means starting a
+/// download does not swap the icon treatment; only the progress cutout opens
+/// and reveals colour underneath.
+struct InstallRevealMask: View {
+    let progress: Double?
+    let isRevealing: Bool
+
+    @State private var startupProgress: Double = 0
+    @State private var ringScale: Double = 0.16
+    @State private var reveal: Double = 0
+
+    private var targetProgress: Double {
+        min(max(progress ?? 0, 0), 1)
+    }
+
+    private var displayProgress: Double {
+        max(targetProgress, startupProgress)
+    }
+
+    private var trackOuter: Double {
+        0.75 * ringScale
+    }
+
+    private var trackWidth: Double {
+        0.11
+    }
+
+    private var ringWidth: Double {
+        trackWidth * ringScale
+    }
+
+    private var cutoutOuter: Double {
+        trackOuter + reveal * 2.0
+    }
+
+    var body: some View {
+        ZStack {
+            Color.white
+
+            RingSector(
+                progress: displayProgress,
+                innerRatio: 0,
+                outerRatio: cutoutOuter
+            )
+            .fill(.white, style: FillStyle(eoFill: true))
+            .animation(.linear(duration: 0.22), value: targetProgress)
+            .blendMode(.destinationOut)
+
+            RingSector(
+                progress: 1,
+                innerRatio: max(0, trackOuter - ringWidth),
+                outerRatio: trackOuter
+            )
+            .fill(.white, style: FillStyle(eoFill: true))
+            .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+        .onAppear {
+            startInstallAnimation()
+        }
+        .onChange(of: isRevealing) { _, revealing in
+            guard revealing else { return }
+            withAnimation(.easeInOut(duration: 0.5)) {
+                reveal = 1
+            }
+        }
+    }
+
+    private func startInstallAnimation() {
+        startupProgress = 0
+        ringScale = 0.16
+        reveal = 0
+
+        withAnimation(.easeOut(duration: 0.35)) {
+            ringScale = 1
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            withAnimation(.easeOut(duration: 0.42)) {
+                startupProgress = 30.0 / 360.0
+            }
         }
     }
 }

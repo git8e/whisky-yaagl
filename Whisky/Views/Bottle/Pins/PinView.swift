@@ -27,6 +27,10 @@ import WhiskyKit
 enum PinLayout {
     static let iconSize: CGFloat = 64
     static let iconContentSize: CGFloat = 52
+    /// Visible artwork inside a template-rendered icon: the AppIconTemplate
+    /// canvas is 1024 pt with a 64 pt inset on each side, so the 896 pt icon
+    /// occupies 56 pt of the 64 pt slot.
+    static let iconArtworkSize: CGFloat = iconSize * 896 / 1024
     static let cellWidth: CGFloat = 113
     static let cellHeight: CGFloat = 108
     static let labelWidth: CGFloat = 109
