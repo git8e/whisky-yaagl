@@ -42,7 +42,7 @@ public struct WineLaunchBundle {
     private static let helperName = "WhiskyCmd"
     private static let launcherName = "launcher"
     private static let bundlePrefix = "com.github.git8e.whisky-yaagl.launch."
-    private static let bundleRevision = "v7"
+    private static let bundleRevision = "v8"
 
     /// Directory for the beacon's control files. It is deliberately a sibling
     /// of the app bundle, not inside it: writing `launch.pid` or `launch.stop`

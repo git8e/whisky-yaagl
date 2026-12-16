@@ -105,8 +105,10 @@ public enum HK4ePatch {
         let info = HK4eGame.detect(bottle: bottle, executableURL: exeURL)
 
         // The main-interface prewarm and a game launch can both prepare the isolated
-        // runtime. Finish the prewarm before replacing runtime/prefix files;
-        // when no HoYoPlay launcher shares the server, also let it exit.
+        // runtime. Wait for the isolated runtime and persistent server before
+        // replacing runtime/prefix files; the prewarm's warm-up command may still
+        // be running but does not load the patched graphics DLLs. When no HoYoPlay
+        // launcher shares the server, also let it exit.
         timeline?.mark("waiting for prewarm")
         await Wine.waitForPrewarm(bottle: bottle)
         timeline?.mark("prewarm ready; waiting for wineserver")

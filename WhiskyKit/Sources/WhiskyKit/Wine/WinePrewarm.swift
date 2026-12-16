@@ -18,12 +18,47 @@
 
 import Foundation
 
+private final class PrewarmReadiness: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isReady = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func signal() {
+        lock.lock()
+        guard !isReady else {
+            lock.unlock()
+            return
+        }
+        isReady = true
+        let pending = waiters
+        waiters.removeAll()
+        lock.unlock()
+        for continuation in pending {
+            continuation.resume()
+        }
+    }
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            lock.lock()
+            if isReady {
+                lock.unlock()
+                continuation.resume()
+            } else {
+                waiters.append(continuation)
+                lock.unlock()
+            }
+        }
+    }
+}
+
 private actor WinePrewarmCoordinator {
     static let shared = WinePrewarmCoordinator()
 
     private struct Entry {
         let token: UUID
         let task: Task<Void, Never>
+        let readiness: PrewarmReadiness
     }
 
     private var entries: [String: Entry] = [:]
@@ -32,7 +67,7 @@ private actor WinePrewarmCoordinator {
 
     func task(
         for key: String,
-        operation: @escaping @Sendable () async -> Void
+        operation: @escaping @Sendable (PrewarmReadiness) async -> Void
     ) -> Task<Void, Never> {
         if let existing = entries[key] {
             return existing.task
@@ -45,11 +80,12 @@ private actor WinePrewarmCoordinator {
         }
 
         let token = UUID()
+        let readiness = PrewarmReadiness()
         let task = Task.detached(priority: .utility) {
-            await operation()
+            await operation(readiness)
             await WinePrewarmCoordinator.shared.finish(key: key, token: token)
         }
-        entries[key] = Entry(token: token, task: task)
+        entries[key] = Entry(token: token, task: task, readiness: readiness)
         return task
     }
 
@@ -60,6 +96,10 @@ private actor WinePrewarmCoordinator {
 
     func currentTask(for key: String) -> Task<Void, Never>? {
         entries[key]?.task
+    }
+
+    func readiness(for key: String) -> PrewarmReadiness? {
+        entries[key]?.readiness
     }
 
     func beginLaunch(_ key: String) {
@@ -101,11 +141,19 @@ public extension Wine {
     /// A cold Wine start costs several seconds on Apple Silicon. The main
     /// interface starts this once per bottle: it prepares the isolated runtime,
     /// starts a bounded persistent wineserver, then runs a tiny warm-up command
-    /// so the server is initialized and ready for the game. Best-effort; a
-    /// failed prewarm never blocks launching.
+    /// so the server is initialized and ready for the game. Launches wait only
+    /// for the runtime and persistent server to be ready, so an immediate
+    /// click does not pay for the warm-up command. Best-effort; a failed
+    /// prewarm never blocks launching.
     static func prewarm(bottle: Bottle) async {
         let key = bottle.url.standardizedFileURL.path
-        let task = await WinePrewarmCoordinator.shared.task(for: key) {
+        let task = await WinePrewarmCoordinator.shared.task(for: key) { readiness in
+            // A launch only needs to wait for the runtime and persistent
+            // server to be ready. The warm-up command below initializes Wine's
+            // services, but on a cold runtime it can take many seconds; once
+            // the runtime is safe to share, let the launch proceed alongside
+            // it instead of adding that wait to every immediate launch.
+            defer { readiness.signal() }
             do {
                 try await WineRuntimeManager.ensureIsolatedRuntime(
                     bottle: bottle,
@@ -132,6 +180,7 @@ public extension Wine {
             }
 
             guard !Task.isCancelled else { return }
+            readiness.signal()
             _ = try? await Wine.runWine(
                 ["cmd", "/c", "exit"],
                 bottle: bottle,
@@ -200,15 +249,14 @@ public extension Wine {
         await WinePrewarmCoordinator.shared.endLaunch(key)
     }
 
-    /// Wait for an in-flight prewarm before changing the runtime or starting a
-    /// game. Prewarm and launch both prepare the isolated Wine runtime; running
-    /// them concurrently can make the first cold start fail.
+    /// Wait for an in-flight prewarm to finish preparing the runtime and
+    /// persistent server, without waiting for its optional warm-up command.
     static func waitForPrewarm(bottle: Bottle) async {
         let key = bottle.url.standardizedFileURL.path
-        guard let task = await WinePrewarmCoordinator.shared.currentTask(for: key) else {
+        guard let readiness = await WinePrewarmCoordinator.shared.readiness(for: key) else {
             return
         }
-        await task.value
+        await readiness.wait()
     }
 
     static func hasPersistentPrewarmServer(bottle: Bottle) async -> Bool {

@@ -37,10 +37,9 @@ struct HoYoPlayInstallPinView: View {
         self.onInstallFinished = onInstallFinished
     }
 
-    /// Use the same native squircle treatment as the installed HoYoPlay pin.
-    /// The bundled source is the full-colour HYP icon; it is kept out of the
-    /// asset catalogue already templated so the launch beacon can template it
-    /// once through the same path.
+    /// Use the installed pin's squircle treatment and slot size so the icon
+    /// does not look smaller than the other pins, with a grayscale filter
+    /// while the pre-install action is still pending.
     private static let installIcon: Image = {
         guard let source = NSImage(named: "HoYoPlayIcon"),
               let templated = AppIconTemplate.templated(source) else {
@@ -59,7 +58,8 @@ struct HoYoPlayInstallPinView: View {
                     Self.installIcon
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
+                        .grayscale(1)
+                        .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
 
                     if isWorking {
                         IOSInstallOverlay(progress: progress, isRevealing: isRevealing)
@@ -321,6 +321,16 @@ struct SteamInstallPinView: View {
         self.onInstallFinished = onInstallFinished
     }
 
+    /// Match the HoYoPlay install pin: the real Steam program icon in the
+    /// normal squircle slot, shown in grayscale until installation finishes.
+    private static let installIcon: Image = {
+        guard let source = NSImage(named: "SteamIcon"),
+              let templated = AppIconTemplate.templated(source) else {
+            return Image("SteamIcon")
+        }
+        return Image(nsImage: templated)
+    }()
+
     var body: some View {
         Button {
             guard !isWorking else { return }
@@ -328,12 +338,11 @@ struct SteamInstallPinView: View {
         } label: {
             VStack(spacing: PinLayout.iconLabelSpacing) {
                 ZStack {
-                    Image("SteamIcon")
-                        .renderingMode(.template)
+                    Self.installIcon
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .foregroundStyle(.primary)
-                        .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
+                        .grayscale(1)
+                        .frame(width: PinLayout.iconSize, height: PinLayout.iconSize)
 
                     if isWorking {
                         IOSInstallOverlay(progress: progress, isRevealing: isRevealing)

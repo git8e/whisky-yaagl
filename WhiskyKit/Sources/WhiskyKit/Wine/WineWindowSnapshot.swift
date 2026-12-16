@@ -108,8 +108,7 @@ public enum WineWindowSnapshot {
         }
 
         for window in windows {
-            guard let owner = window[kCGWindowOwnerName as String] as? String,
-                  owner.lowercased().contains("wine"),
+            guard isWineWindow(window),
                   let number = window[kCGWindowNumber as String] as? NSNumber,
                   !snapshot.windowIDs.contains(CGWindowID(number.uint32Value)) else {
                 continue
@@ -140,10 +139,7 @@ public enum WineWindowSnapshot {
         var result: Set<CGWindowID> = []
         for window in windows {
             if !includeNonWine {
-                guard let owner = window[kCGWindowOwnerName as String] as? String,
-                      owner.lowercased().contains("wine") else {
-                    continue
-                }
+                guard isWineWindow(window) else { continue }
             }
 
             let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue ?? -1
@@ -159,5 +155,34 @@ public enum WineWindowSnapshot {
         }
 
         return result
+    }
+
+    /// Game Mode bundles change the macOS application name from `wine` to the
+    /// game name, so the owner name alone misses their windows. Fall back to
+    /// the owner executable path, which remains the runtime's `wine` loader.
+    private static func isWineWindow(_ window: [String: Any]) -> Bool {
+        if let owner = window[kCGWindowOwnerName as String] as? String,
+           owner.lowercased().contains("wine") {
+            return true
+        }
+
+        guard let pid = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+              let executable = executablePath(pid: pid) else {
+            return false
+        }
+        let path = executable.lowercased()
+        if path.contains("/wineruntime/") || path.contains("/wineversions/") {
+            return true
+        }
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        return name == "wine" || name == "wine64"
+    }
+
+    private static func executablePath(pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(PATH_MAX))
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return nil }
+        let bytes = buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }
+        return String(decoding: bytes, as: UTF8.self)
     }
 }

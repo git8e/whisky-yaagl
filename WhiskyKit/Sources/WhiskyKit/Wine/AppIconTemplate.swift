@@ -24,11 +24,15 @@ import Foundation
 /// macOS application icon.
 ///
 /// macOS application icons use a 1024 point canvas with an 824 point rounded
-/// square in the centre. Icons that already have an opaque background are
-/// masked directly, while transparent icons get a light plate derived from
-/// their own colour. This mirrors the adaptive icon treatment used by
-/// CrossOver and keeps Wine's Dock tiles visually aligned with native apps.
+/// square in the centre. Icons that fill their canvas (opaque artwork or
+/// rounded-square app icons with transparent corners) are masked directly,
+/// while glyphs with transparent margins get a light plate derived from their
+/// own colour. This mirrors the adaptive icon treatment used by CrossOver and
+/// keeps Wine's Dock tiles visually aligned with native apps.
 public enum AppIconTemplate {
+    /// Increment when the rendered template changes so cached icons (launch
+    /// beacons and Game Mode bundles) are rebuilt with the new artwork.
+    public static let revision = 2
     public static let canvasSize: CGFloat = 1024
 
     // Native macOS icons use an 824pt tile. The extra margin makes full-bleed
@@ -38,7 +42,6 @@ public enum AppIconTemplate {
     private static let squircleExponent: CGFloat = 4.5
     private static let squircleSegments = 2048
     private static let innerFraction: CGFloat = 0.80
-    private static let largeInnerFraction: CGFloat = 0.80
     private static let tintAmount: CGFloat = 0.07
     private static let analysisPixels = 256
 
@@ -95,7 +98,12 @@ public enum AppIconTemplate {
         )
         let path = squirclePath(in: content)
 
-        if analysis.cornersOpaque {
+        // Opaque corner-to-corner artwork and rounded-square app icons whose
+        // transparent corners come from their own mask both fill the canvas.
+        // Masking those directly keeps them full size. Only glyphs with real
+        // transparent margins need a generated plate behind them.
+        let fillsCanvas = analysis.bounds.width > 0.9 && analysis.bounds.height > 0.9
+        if analysis.cornersOpaque || fillsCanvas {
             drawFullBleed(
                 source,
                 in: context,
@@ -202,8 +210,7 @@ public enum AppIconTemplate {
             )
         }
 
-        let hasFullSquareArtwork = analysis.bounds.width > 0.9 && analysis.bounds.height > 0.9
-        let innerSize = content.width * (hasFullSquareArtwork ? largeInnerFraction : innerFraction)
+        let innerSize = content.width * innerFraction
         let inner = CGRect(
             x: content.midX - innerSize / 2,
             y: content.midY - innerSize / 2,

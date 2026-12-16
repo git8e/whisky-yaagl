@@ -194,6 +194,7 @@ public enum WineGameMode {
 
     private static func iconCacheKey(for program: Program) -> String {
         var data = Data(program.url.path(percentEncoded: false).utf8)
+        data.append(Data("template-v\(AppIconTemplate.revision)".utf8))
         if let tiff = program.launchIcon?.tiffRepresentation {
             data.append(tiff)
         }
