@@ -37,6 +37,18 @@ struct HoYoPlayInstallPinView: View {
         self.onInstallFinished = onInstallFinished
     }
 
+    /// Use the same native squircle treatment as the installed HoYoPlay pin.
+    /// The bundled source is the full-colour HYP icon; it is kept out of the
+    /// asset catalogue already templated so the launch beacon can template it
+    /// once through the same path.
+    private static let installIcon: Image = {
+        guard let source = NSImage(named: "HoYoPlayIcon"),
+              let templated = AppIconTemplate.templated(source) else {
+            return Image("HoYoPlayIcon")
+        }
+        return Image(nsImage: templated)
+    }()
+
     var body: some View {
         Button {
             guard !isWorking else { return }
@@ -44,11 +56,9 @@ struct HoYoPlayInstallPinView: View {
         } label: {
             VStack(spacing: PinLayout.iconLabelSpacing) {
                 ZStack {
-                    Image("HoYoPlayIcon")
-                        .renderingMode(.template)
+                    Self.installIcon
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .foregroundStyle(.primary)
                         .frame(width: PinLayout.iconContentSize, height: PinLayout.iconContentSize)
 
                     if isWorking {
