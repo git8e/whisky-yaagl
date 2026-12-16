@@ -179,6 +179,11 @@ struct ConfigView: View {
                             do {
                                 try await WineRuntimeManager.ensureInstalled(runtimeId: newRuntimeId)
 
+                                // Stop any prewarmed wineserver from the old runtime and
+                                // let it exit before replacing the isolated runtime under it.
+                                await Wine.killBottleAndWait(bottle: bottle, timeout: 5)
+                                await Wine.waitForWineserverToExit(bottle: bottle, timeout: 5)
+
                                 // Rebuild isolated runtime to match the newly selected base runtime.
                                 try await WineRuntimeManager.ensureIsolatedRuntime(
                                     bottle: bottle,
@@ -190,6 +195,9 @@ struct ConfigView: View {
                                     runtimeWineVersion = version
                                     runtimeInstallLoadingState = .success
                                     lastSelectedWineRuntimeId = newRuntimeId
+                                }
+                                Task(priority: .utility) {
+                                    await Wine.prewarm(bottle: bottle)
                                 }
                             } catch {
                                 await MainActor.run {
