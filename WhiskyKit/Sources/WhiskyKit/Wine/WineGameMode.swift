@@ -133,8 +133,12 @@ public enum WineGameMode {
 
         let loader = loaderURL.path(percentEncoded: false)
         environment["WINELOADER"] = loader
-        environment["WHISKY_DOCK_GAME"] = program.url.lastPathComponent
-        environment["WHISKY_DOCK_BOUNCE"] = "1"
+        // The launch beacon owns the transient startup Dock tile because its
+        // bounce runs independently of Wine's main thread. Leave the native
+        // early-tile/bounce hints off so the bundle does not publish a second
+        // tile while the beacon is waiting for the first window.
+        environment.removeValue(forKey: "WHISKY_DOCK_GAME")
+        environment.removeValue(forKey: "WHISKY_DOCK_BOUNCE")
         // The bundle loader lives two directories below the .app root. Wine's
         // unix modules use @loader_path/../../ rpaths and dlopen() some
         // libraries (FreeType, for example) by leaf name, so the runtime's

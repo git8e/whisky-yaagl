@@ -65,7 +65,11 @@ public enum HK4ePatch {
         }
     }
 
-    public static func revertIfNeeded(bottle: Bottle, prefixURL: URL) async {
+    public static func revertIfNeeded(
+        bottle: Bottle,
+        prefixURL: URL,
+        includeRemovedFiles: Bool = true
+    ) async {
         guard let state = loadState(bottle: bottle), state.patched else { return }
 
         let gameDir = URL(fileURLWithPath: state.gameDir, isDirectory: true)
@@ -80,14 +84,20 @@ public enum HK4ePatch {
         if state.dxmt, !bottle.settings.hk4eDXMTInjectionEnabled {
             HK4eDXMT.revertPrefix(prefixURL: prefixURL)
         }
-        if state.removeCrashFiles {
+        if state.removeCrashFiles && includeRemovedFiles {
             revertRemovedFiles(gameDir: gameDir, removed: HK4eGame.removedFiles(for: info))
         }
 
         clearState(bottle: bottle)
     }
 
-    public static func applyAndRun(program: Program, args: [String], environment: [String: String]) async throws {
+    public static func applyAndRun(
+        program: Program,
+        args: [String],
+        environment: [String: String],
+        timeline: LaunchTimeline? = nil,
+        beacon: WineLaunchBundle? = nil
+    ) async throws {
         let bottle = program.bottle
         let prefixURL = bottle.url
         let exeURL = program.url
@@ -97,8 +107,11 @@ public enum HK4ePatch {
         // The main-interface prewarm and a game launch can both prepare the isolated
         // runtime. Finish the prewarm before replacing runtime/prefix files;
         // when no HoYoPlay launcher shares the server, also let it exit.
+        timeline?.mark("waiting for prewarm")
         await Wine.waitForPrewarm(bottle: bottle)
+        timeline?.mark("prewarm ready; waiting for wineserver")
         await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline?.mark("wineserver check complete")
 
         let runtimeId = bottle.settings.wineRuntimeId
         let runtime = WineRuntimes.runtime(id: runtimeId)
@@ -113,6 +126,7 @@ public enum HK4ePatch {
 
         // Ensure this bottle uses an isolated runtime copy.
         try await WineRuntimeManager.ensureIsolatedRuntime(bottle: bottle, baseRuntimeId: runtimeId)
+        timeline?.mark("isolated runtime ready")
 
         if usesDXMT,
            !WineRuntimeManager.supportsDXMT(
@@ -121,7 +135,15 @@ public enum HK4ePatch {
             throw WineRuntimeManagerError.dxmtUnsupported(runtimeId)
         }
 
-        await revertIfNeeded(bottle: bottle, prefixURL: prefixURL)
+        // When patching is enabled, the removed crash files stay hidden across
+        // back-to-back launches. Reverting them here only to hide them again
+        // added avoidable renames on the game's external drive.
+        await revertIfNeeded(
+            bottle: bottle,
+            prefixURL: prefixURL,
+            includeRemovedFiles: !supportsHK4ePatching
+        )
+        timeline?.mark("previous patch state reverted")
 
         let state: HK4ePatchState?
         if supportsHK4ePatching {
@@ -131,6 +153,7 @@ public enum HK4ePatch {
             // non-default value. `applyIfNeeded` is a no-op when the persisted
             // state already matches.
             try await HK4ePersistentConfig.applyIfNeeded(bottle: bottle)
+            timeline?.mark("persistent config ready")
 
             if usesDXMT {
                 try await HK4eDXMT.ensureInstalled(runtime: runtime)
@@ -141,13 +164,16 @@ public enum HK4ePatch {
                     runtime: runtime
                 )
                 try? HK4eDXMT.applyToPrefix(prefixURL: prefixURL, runtime: runtime)
+                timeline?.mark("DXMT injection ready")
             }
 
             if bottle.settings.hk4eSteamPatch {
                 try? await SteamPatch.apply(prefixURL: prefixURL)
+                timeline?.mark("Steam patch ready")
             }
 
             patchRemovedFiles(gameDir: gameDir, removed: HK4eGame.removedFiles(for: info))
+            timeline?.mark("removed files hidden")
 
             if bottle.settings.hk4eEnableHDR {
                 try? await HK4eHDR.apply(bottle: bottle, region: info.region)
@@ -166,6 +192,7 @@ public enum HK4ePatch {
             )
             saveState(bottle: bottle, state: s)
             state = s
+            timeline?.mark("patch state saved")
         } else {
             state = nil
         }
@@ -181,12 +208,13 @@ public enum HK4ePatch {
             bottle: bottle,
             environment: &mergedEnv
         )
-        let nativeDock = WineDockIcon.prepare(
+        _ = WineDockIcon.prepare(
             for: bottle,
             gameModeLoader: gameModeLoader,
             displayName: program.launchDisplayName,
             environment: &mergedEnv
         )
+        timeline?.mark("Game Mode bundle ready")
         HK4eFPSUnlock.applyEnvironment(bottle: bottle, environment: &mergedEnv)
 
         let work = try workDir(bottle: bottle)
@@ -205,15 +233,16 @@ public enum HK4ePatch {
         """
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
+        timeline?.mark("launch batch ready")
 
         // Write the current FPS settings before launch and start the host-side
         // monitor. The helper itself is started only after the real game
         // process appears: adding a helper process during Genshin's early
         // startup makes its protection terminate the game with exit code 5.
         HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
+        timeline?.mark("FPS configuration ready")
 
         var exitCode: Int32 = 0
-        var beacon: WineLaunchBundle?
         do {
             let launchArgs: [String]
             if bottle.settings.hk4eSteamPatch {
@@ -244,11 +273,7 @@ public enum HK4ePatch {
                 }
             }
 
-            beacon = nativeDock ? nil : WineLaunchBundle.launch(
-                for: program.url,
-                displayName: program.launchDisplayName,
-                icon: program.launchIcon
-            )
+            timeline?.mark("Wine launch starting")
             for await output in try Wine.runWineProcess(
                 name: exeURL.lastPathComponent,
                 args: launchArgs,
@@ -260,8 +285,10 @@ public enum HK4ePatch {
                 switch output {
                 case .started(let process):
                     beacon?.setProcessID(process.processIdentifier)
+                    timeline?.mark("Wine process started pid=\(process.processIdentifier)")
                 case .terminated(let p):
                     exitCode = p.terminationStatus
+                    timeline?.mark("Wine process exited status=\(exitCode)")
                     if exitCode != 0 {
                         beacon?.stop()
                     }
@@ -271,6 +298,7 @@ public enum HK4ePatch {
             }
         } catch {
             beacon?.stop()
+            timeline?.mark("launch error: \(error.localizedDescription)")
             await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
             if let state {
                 await postRevert(bottle: bottle, info: info, gameDir: gameDir, prefixURL: prefixURL, state: state)
@@ -278,7 +306,9 @@ public enum HK4ePatch {
             throw error
         }
 
+        timeline?.mark("waiting for post-launch wineserver idle")
         await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline?.mark("post-launch wineserver idle")
         if let state {
             await postRevert(bottle: bottle, info: info, gameDir: gameDir, prefixURL: prefixURL, state: state)
         }

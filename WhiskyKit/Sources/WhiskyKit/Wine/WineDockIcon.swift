@@ -38,35 +38,25 @@ public enum WineDockIcon {
         return runtime.nativeDockIcon == true
     }
 
-    /// Select the native Dock path for a launch.
+    /// Configure the Dock path used by app launches.
     ///
-    /// Bundle-capable runtimes use the bundle loader when the helper returned
-    /// one. Even if the helper failed, they never fall back to the legacy
-    /// launch beacon or the injected icon library: the old path is disabled
-    /// for these runtimes. Runtimes that predate the bundle keep their native
-    /// icon path.
+    /// The launch beacon always owns the startup tile. Wine's native bounce is
+    /// driven by the main run loop, which can stall while a game loads DLLs,
+    /// leaving only the first bounce visible. The beacon has its own run loop,
+    /// so it keeps bouncing until a real window appears. Clear the native
+    /// early-tile hints so a bundle launch does not add a second Dock tile
+    /// before the beacon hands off to the window.
     public static func prepare(
         for bottle: Bottle,
         gameModeLoader: URL?,
         displayName: String?,
         environment: inout [String: String]
     ) -> Bool {
-        if gameModeLoader != nil {
-            // The runtime bundle owns the Dock tile. Always skip the legacy
-            // beacon here, even if a future manifest forgets nativeDockIcon.
-            environment["WHISKY_DOCK_BOUNCE"] = "1"
-            if let displayName, !displayName.isEmpty {
-                environment["WHISKY_DOCK_NAME"] = displayName
-            }
-            ensureDockClaim(in: &environment)
-            return true
-        }
-        if WineGameMode.requiresBundle(for: bottle) {
-            // A bundle-capable runtime whose helper failed must not fall back
-            // to the legacy launch beacon either.
-            return true
-        }
-        return prepare(for: bottle, environment: &environment)
+        environment.removeValue(forKey: "WHISKY_DOCK_GAME")
+        environment.removeValue(forKey: "WHISKY_DOCK_BOUNCE")
+        environment.removeValue(forKey: "WHISKY_DOCK_NAME")
+        environment.removeValue(forKey: "WHISKY_DOCK_CLAIM")
+        return false
     }
 
     /// Add the native launch environment needed by the runtime and return

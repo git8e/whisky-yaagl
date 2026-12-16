@@ -90,7 +90,11 @@ public enum HK4eFPSUnlock {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let data = try encoder.encode(currentConfig(bottle: bottle))
-            try data.write(to: configURL(bottle: bottle), options: .atomic)
+            let url = configURL(bottle: bottle)
+            if (try? Data(contentsOf: url)) == data {
+                return true
+            }
+            try data.write(to: url, options: .atomic)
             return true
         } catch {
             Logger.wineKit.error("Could not write HK4e FPS unlock config: \(error.localizedDescription)")

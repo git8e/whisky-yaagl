@@ -56,7 +56,10 @@ public enum HoYoPlayLaunch {
     public static func hideNativeTitleBarIfNeeded(for url: URL, bottle: Bottle) {
         guard isLauncher(at: url), let helper = titleBarHelperURL else { return }
 
-        Task.detached(priority: .utility) {
+        // Use a child task (not detached) so the running launch's log session
+        // task-local is inherited. Otherwise the helper could create a new log
+        // file with the same second-resolution name and truncate the launch log.
+        Task(priority: .utility) {
             do {
                 let stream = try Wine.runWineProcess(
                     name: "unframe-hyp",

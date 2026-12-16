@@ -51,11 +51,21 @@ public enum NAPPatch {
         }
     }
 
-    public static func applyAndRun(program: Program, args: [String], environment: [String: String]) async throws {
+    public static func applyAndRun(
+        program: Program,
+        args: [String],
+        environment: [String: String],
+        timeline: LaunchTimeline? = nil,
+        beacon: WineLaunchBundle? = nil
+    ) async throws {
         let bottle = program.bottle
+        timeline?.mark("waiting for prewarm")
         await Wine.waitForPrewarm(bottle: bottle)
+        timeline?.mark("prewarm ready; waiting for wineserver")
         await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline?.mark("runtime preparation starting")
         try await WineRuntimeManager.ensureIsolatedRuntime(bottle: bottle, baseRuntimeId: bottle.settings.wineRuntimeId)
+        timeline?.mark("isolated runtime ready")
         let exeURL = program.url
         let gameDir = exeURL.deletingLastPathComponent()
         let region = bottle.settings.napRegion
@@ -98,12 +108,13 @@ public enum NAPPatch {
             bottle: bottle,
             environment: &mergedEnv
         )
-        let nativeDock = WineDockIcon.prepare(
+        _ = WineDockIcon.prepare(
             for: bottle,
             gameModeLoader: gameModeLoader,
             displayName: program.launchDisplayName,
             environment: &mergedEnv
         )
+        timeline?.mark("Game Mode bundle ready")
 
         var resolutionArgs: [String] = []
         if bottle.settings.napCustomResolutionEnabled,
@@ -138,9 +149,9 @@ public enum NAPPatch {
         """
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
+        timeline?.mark("launch batch ready")
 
         var exitCode: Int32 = 0
-        var beacon: WineLaunchBundle?
         do {
             if bottle.settings.napLaunchFixBlockNetwork {
                 let host = bottle.settings.proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -162,11 +173,7 @@ public enum NAPPatch {
                 }
             }
 
-            beacon = nativeDock ? nil : WineLaunchBundle.launch(
-                for: program.url,
-                displayName: program.launchDisplayName,
-                icon: program.launchIcon
-            )
+            timeline?.mark("Wine launch starting")
             for await output in try Wine.runWineProcess(
                 name: exeURL.lastPathComponent,
                 args: ["cmd", "/c", batWine],
@@ -178,8 +185,10 @@ public enum NAPPatch {
                 switch output {
                 case .started(let process):
                     beacon?.setProcessID(process.processIdentifier)
+                    timeline?.mark("Wine process started pid=\(process.processIdentifier)")
                 case .terminated(let p):
                     exitCode = p.terminationStatus
+                    timeline?.mark("Wine process exited status=\(exitCode)")
                     if exitCode != 0 {
                         beacon?.stop()
                     }
@@ -189,6 +198,7 @@ public enum NAPPatch {
             }
         } catch {
             beacon?.stop()
+            timeline?.mark("launch error: \(error.localizedDescription)")
             await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
             if bottle.settings.napCustomResolutionEnabled {
                 await NapResolution.revertIfNeeded(bottle: bottle, region: region)
@@ -196,7 +206,9 @@ public enum NAPPatch {
             throw error
         }
 
+        timeline?.mark("waiting for post-launch wineserver idle")
         await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline?.mark("post-launch wineserver idle")
         if bottle.settings.napCustomResolutionEnabled {
             await NapResolution.revertIfNeeded(bottle: bottle, region: region)
         }

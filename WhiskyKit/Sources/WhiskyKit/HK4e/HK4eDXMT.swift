@@ -366,6 +366,9 @@ public enum HK4eDXMT {
             let bak = system32.appending(path: name + ".bak")
 
             guard fm.fileExists(atPath: src.path(percentEncoded: false)) else { continue }
+            if fm.fileExists(atPath: dst.path(percentEncoded: false)), isUpToDate(src: src, dst: dst) {
+                continue
+            }
 
             if fm.fileExists(atPath: dst.path(percentEncoded: false)), !fm.fileExists(atPath: bak.path(percentEncoded: false)) {
                 try? fm.moveItem(at: dst, to: bak)
@@ -439,6 +442,9 @@ public enum HK4eDXMT {
     private static func copyWithBackup(src: URL, dst: URL) {
         guard fm.fileExists(atPath: src.path(percentEncoded: false)) else { return }
         guard fm.fileExists(atPath: dst.deletingLastPathComponent().path(percentEncoded: false)) else { return }
+        if fm.fileExists(atPath: dst.path(percentEncoded: false)), isUpToDate(src: src, dst: dst) {
+            return
+        }
 
         let bak = URL(fileURLWithPath: dst.path(percentEncoded: false) + ".bak")
         if fm.fileExists(atPath: dst.path(percentEncoded: false)), !fm.fileExists(atPath: bak.path(percentEncoded: false)) {
@@ -448,6 +454,22 @@ public enum HK4eDXMT {
             try? fm.removeItem(at: dst)
         }
         try? FileCopy.copyItem(at: src, to: dst, replacing: true)
+    }
+
+    /// FileCopy preserves the source timestamps. Matching size and mtime lets
+    /// a launch reuse the already-injected DLLs instead of copying ~40 MB on
+    /// every start while still replacing files when the package changes.
+    private static func isUpToDate(src: URL, dst: URL) -> Bool {
+        guard let srcAttrs = try? fm.attributesOfItem(atPath: src.path(percentEncoded: false)),
+              let dstAttrs = try? fm.attributesOfItem(atPath: dst.path(percentEncoded: false)),
+              let srcSize = srcAttrs[.size] as? NSNumber,
+              let dstSize = dstAttrs[.size] as? NSNumber,
+              srcSize == dstSize,
+              let srcDate = srcAttrs[.modificationDate] as? Date,
+              let dstDate = dstAttrs[.modificationDate] as? Date else {
+            return false
+        }
+        return abs(srcDate.timeIntervalSince(dstDate)) < 1
     }
 
     public static func revertPrefix(prefixURL: URL) {

@@ -54,6 +54,7 @@ extension Program {
             || napExe?.isSameFile(as: url) == true
             || hkrpgExe?.isSameFile(as: url) == true
         let windowSnapshot = usesGamePatch ? WineWindowSnapshot.capture() : nil
+        let launchStartedAt = Date()
 
         // The HoYoPlay interceptor must ignore a game that Whisky itself is
         // starting; it is already using the patched launch path.
@@ -67,47 +68,104 @@ extension Program {
                 self.lastExitCode = nil
             }
 
-            // The game patch waits for the real game process/host to exit, but
-            // the window can appear much earlier. Stop the spinner when the
-            // window is actually visible while keeping `isLaunching` set so a
-            // second click cannot start another game instance.
-            let windowWatcher: Task<Void, Never>?
-            if let windowSnapshot {
-                windowWatcher = Task {
-                    _ = await WineWindowSnapshot.waitForNewWindow(since: windowSnapshot, timeout: 25)
-                    await MainActor.run {
-                        if self.isLaunching {
-                            self.hasVisibleWindow = true
+            do {
+                try await Wine.withLogSession(for: self.bottle) {
+                    let timeline = LaunchTimeline(
+                        startDate: launchStartedAt,
+                        label: self.url.lastPathComponent
+                    )
+                    timeline.mark("launch requested")
+
+                    // The game patch waits for the real game process/host to
+                    // exit, but the window can appear much earlier. Stop the
+                    // spinner when the window is actually visible while keeping
+                    // `isLaunching` set so a second click cannot start another
+                    // game instance. Use a generous timeout so slow asset or
+                    // shader loading does not look like a failed launch.
+                    var windowWatcher: Task<Void, Never>?
+                    if let windowSnapshot {
+                        windowWatcher = Task {
+                            let appeared = await WineWindowSnapshot.waitForNewWindow(
+                                since: windowSnapshot,
+                                timeout: 180
+                            )
+                            timeline.mark(appeared ? "first game window visible" : "game window wait timed out")
+                            await MainActor.run {
+                                if self.isLaunching {
+                                    self.hasVisibleWindow = true
+                                }
+                            }
                         }
                     }
-                }
-            } else {
-                windowWatcher = nil
-            }
-            defer { windowWatcher?.cancel() }
+                    defer { windowWatcher?.cancel() }
 
-            do {
-                // An eager Game Mode toggle may still be refreshing the
-                // per-game bundle; finish it before launching so the helper is
-                // never run concurrently for the same bundle key.
-                await self.waitForGameModePreparation()
+                    // Get the Dock tile bouncing before any prewarm wait or
+                    // runtime/patch IO. The beacon runs out-of-process, so it
+                    // keeps bouncing even when Wine's main thread is busy.
+                    let beacon = WineLaunchBundle.launch(
+                        for: self.url,
+                        displayName: self.launchDisplayName,
+                        icon: self.launchIcon,
+                        timeout: usesGamePatch ? 180 : 90
+                    )
+                    timeline.mark(
+                        beacon == nil ? "launch beacon unavailable" : "launch beacon requested"
+                    )
 
-                // The main interface starts a Wine prewarm in the background.
-                // Block a new prewarm while this launch prepares the runtime;
-                // the game patch waits for one that started before this point.
-                await Wine.beginLaunch(bottle: self.bottle)
+                    do {
+                        // An eager Game Mode toggle may still be refreshing
+                        // the per-game bundle; finish it before launching so
+                        // the helper is never run concurrently for the same
+                        // bundle key.
+                        await self.waitForGameModePreparation()
+                        timeline.mark("Game Mode preparation ready")
 
-                try await Wine.withLogSession(for: self.bottle) {
-                    if hk4eExe?.isSameFile(as: self.url) == true {
-                        try await HK4ePatch.applyAndRun(program: self, args: arguments, environment: environment)
-                    } else if napExe?.isSameFile(as: self.url) == true {
-                        try await NAPPatch.applyAndRun(program: self, args: arguments, environment: environment)
-                    } else if hkrpgExe?.isSameFile(as: self.url) == true {
-                        try await HKRPGPatch.applyAndRun(program: self, args: arguments, environment: environment)
-                    } else {
-                        try await Wine.runProgram(
-                            at: self.url, args: arguments, bottle: self.bottle, environment: environment
-                        )
+                        // The main interface starts a Wine prewarm in the
+                        // background. Block a new prewarm while this launch
+                        // prepares the runtime; the game patch waits for one
+                        // that started before this point.
+                        await Wine.beginLaunch(bottle: self.bottle)
+                        timeline.mark("beginLaunch complete")
+
+                        if hk4eExe?.isSameFile(as: self.url) == true {
+                            try await HK4ePatch.applyAndRun(
+                                program: self,
+                                args: arguments,
+                                environment: environment,
+                                timeline: timeline,
+                                beacon: beacon
+                            )
+                        } else if napExe?.isSameFile(as: self.url) == true {
+                            try await NAPPatch.applyAndRun(
+                                program: self,
+                                args: arguments,
+                                environment: environment,
+                                timeline: timeline,
+                                beacon: beacon
+                            )
+                        } else if hkrpgExe?.isSameFile(as: self.url) == true {
+                            try await HKRPGPatch.applyAndRun(
+                                program: self,
+                                args: arguments,
+                                environment: environment,
+                                timeline: timeline,
+                                beacon: beacon
+                            )
+                        } else {
+                            try await Wine.runProgram(
+                                at: self.url,
+                                args: arguments,
+                                bottle: self.bottle,
+                                environment: environment,
+                                timeline: timeline,
+                                beacon: beacon
+                            )
+                        }
+                        timeline.mark("launch returned")
+                    } catch {
+                        beacon?.stop()
+                        timeline.mark("launch failed: \(error.localizedDescription)")
+                        throw error
                     }
                 }
                 await MainActor.run {

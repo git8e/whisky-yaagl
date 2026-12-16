@@ -42,8 +42,7 @@ public struct WineLaunchBundle {
     private static let helperName = "WhiskyCmd"
     private static let launcherName = "launcher"
     private static let bundlePrefix = "com.github.git8e.whisky-yaagl.launch."
-    private static let bundleRevision = "v6"
-    private static let watchTimeout = 45
+    private static let bundleRevision = "v7"
 
     /// Directory for the beacon's control files. It is deliberately a sibling
     /// of the app bundle, not inside it: writing `launch.pid` or `launch.stop`
@@ -66,7 +65,8 @@ public struct WineLaunchBundle {
     public static func launch(
         for programURL: URL,
         displayName: String? = nil,
-        icon: NSImage? = nil
+        icon: NSImage? = nil,
+        timeout: Int = 60
     ) -> WineLaunchBundle? {
         guard let bundle = prepare(
             for: programURL,
@@ -96,7 +96,7 @@ public struct WineLaunchBundle {
             bundle.bundleURL.path(percentEncoded: false),
             "--args",
             "bounce-watch",
-            String(watchTimeout),
+            String(max(1, timeout)),
             baselineArgument
         ]
         do {
@@ -174,20 +174,53 @@ public struct WineLaunchBundle {
         )
         let key = stableKey(for: programURL, name: name, icon: icon)
         let bundleIdentifier = "\(bundlePrefix)\(key).\(bundleRevision)"
-        let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
         // The Dock and Finder use the .app folder name as the visible name;
-        // CFBundleDisplayName alone is not enough. Keep the unique hash/build
-        // in the parent directory and name the bundle itself after the program.
+        // CFBundleDisplayName alone is not enough. Keep the unique hash in the
+        // parent directory and name the bundle itself after the program. The
+        // path is stable across app upgrades so LaunchServices does not have
+        // to register a new bundle on the first launch after an update; the
+        // cache check below refreshes the contents when the helper changes.
         let bundleURL = WhiskyPaths.applicationSupportRoot
             .appending(path: "LaunchServices", directoryHint: .isDirectory)
-            .appending(path: "\(key)-\(version)-\(bundleRevision)", directoryHint: .isDirectory)
+            .appending(path: "\(key)-\(bundleRevision)", directoryHint: .isDirectory)
             .appending(path: "\(name).app", directoryHint: .isDirectory)
         let contentsURL = bundleURL.appending(path: "Contents", directoryHint: .isDirectory)
         let macOSURL = contentsURL.appending(path: "MacOS", directoryHint: .isDirectory)
         let resourcesURL = contentsURL.appending(path: "Resources", directoryHint: .isDirectory)
         let launcherURL = macOSURL.appending(path: launcherName)
+        let infoURL = contentsURL.appending(path: "Info.plist")
 
         do {
+            let expectedIconName = expectedIconName(for: icon)
+            let expectedInfo = infoDictionary(
+                name: name,
+                bundleIdentifier: bundleIdentifier,
+                iconName: expectedIconName
+            )
+            let expectedInfoData = try PropertyListSerialization.data(
+                fromPropertyList: expectedInfo,
+                format: .xml,
+                options: 0
+            )
+
+            // Reuse a complete, signed beacon from a previous launch. Copying
+            // and re-signing the helper on every game start added noticeable
+            // delay before the Dock tile could appear.
+            if let existingInfo = try? Data(contentsOf: infoURL),
+               existingInfo == expectedInfoData,
+               fileManager.isExecutableFile(atPath: launcherURL.path(percentEncoded: false)),
+               fileManager.contentsEqual(
+                   atPath: helperURL.path(percentEncoded: false),
+                   andPath: launcherURL.path(percentEncoded: false)
+               ),
+               expectedIconName.map({
+                   fileManager.fileExists(
+                       atPath: resourcesURL.appending(path: "\($0).icns").path(percentEncoded: false)
+                   )
+               }) ?? true {
+                return WineLaunchBundle(bundleURL: bundleURL)
+            }
+
             try fileManager.createDirectory(at: macOSURL, withIntermediateDirectories: true)
             try fileManager.createDirectory(at: resourcesURL, withIntermediateDirectories: true)
 
@@ -221,30 +254,17 @@ public struct WineLaunchBundle {
                 to: resourcesURL,
                 fileManager: fileManager
             )
-            var info: [String: Any] = [
-                "CFBundleDevelopmentRegion": "en",
-                "CFBundleDisplayName": name,
-                "CFBundleExecutable": launcherName,
-                "CFBundleIdentifier": bundleIdentifier,
-                "CFBundleInfoDictionaryVersion": "6.0",
-                "CFBundleName": name,
-                "CFBundlePackageType": "APPL",
-                "CFBundleShortVersionString": "1.0",
-                "CFBundleSupportedPlatforms": ["MacOSX"],
-                "CFBundleVersion": "1",
-                "LSApplicationCategoryType": "public.app-category.games",
-                "LSMinimumSystemVersion": "14.0",
-                "NSHighResolutionCapable": true
-            ]
-            if let iconName {
-                info["CFBundleIconFile"] = iconName
-            }
+            let info = infoDictionary(
+                name: name,
+                bundleIdentifier: bundleIdentifier,
+                iconName: iconName
+            )
             let data = try PropertyListSerialization.data(
                 fromPropertyList: info,
                 format: .xml,
                 options: 0
             )
-            try data.write(to: contentsURL.appending(path: "Info.plist"), options: .atomic)
+            try data.write(to: infoURL, options: .atomic)
 
             // The helper binary is signed before it is copied into this
             // generated bundle. Writing Info.plist afterwards invalidates that
@@ -259,6 +279,49 @@ public struct WineLaunchBundle {
         } catch {
             logger.error("Failed to prepare launch beacon for `\(name)`: \(error)")
             return nil
+        }
+    }
+
+    private static func infoDictionary(
+        name: String,
+        bundleIdentifier: String,
+        iconName: String?
+    ) -> [String: Any] {
+        var info: [String: Any] = [
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleDisplayName": name,
+            "CFBundleExecutable": launcherName,
+            "CFBundleIdentifier": bundleIdentifier,
+            "CFBundleInfoDictionaryVersion": "6.0",
+            "CFBundleName": name,
+            "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": "1.0",
+            "CFBundleSupportedPlatforms": ["MacOSX"],
+            "CFBundleVersion": "1",
+            "LSApplicationCategoryType": "public.app-category.games",
+            "LSMinimumSystemVersion": "14.0",
+            "NSHighResolutionCapable": true
+        ]
+        if let iconName {
+            info["CFBundleIconFile"] = iconName
+        }
+        return info
+    }
+
+    private static func expectedIconName(for icon: NSImage?) -> String? {
+        if let icon, cgImage(from: icon) != nil {
+            return "AppIcon"
+        }
+        return applicationIconSource(fileManager: .default) == nil ? nil : "AppIcon"
+    }
+
+    private static func applicationIconSource(fileManager: FileManager) -> URL? {
+        let candidates = [
+            Bundle.main.bundleURL.appending(path: "Contents/Resources/AppIcon.icns"),
+            Bundle.main.resourceURL?.appending(path: "AppIcon.icns")
+        ].compactMap { $0 }
+        return candidates.first {
+            fileManager.fileExists(atPath: $0.path(percentEncoded: false))
         }
     }
 
@@ -443,13 +506,7 @@ public struct WineLaunchBundle {
     /// window shows no icon in that case, but leaving the beacon without any
     /// icon would make it look broken in the Dock.
     private static func copyApplicationIcon(to resourcesURL: URL, fileManager: FileManager) -> String? {
-        let candidates = [
-            Bundle.main.bundleURL.appending(path: "Contents/Resources/AppIcon.icns"),
-            Bundle.main.resourceURL?.appending(path: "AppIcon.icns")
-        ].compactMap { $0 }
-        guard let source = candidates.first(where: {
-            fileManager.fileExists(atPath: $0.path(percentEncoded: false))
-        }) else {
+        guard let source = applicationIconSource(fileManager: fileManager) else {
             logger.debug("No application icon available for launch beacon")
             return nil
         }

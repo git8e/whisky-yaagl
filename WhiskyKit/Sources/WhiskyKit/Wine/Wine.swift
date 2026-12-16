@@ -116,19 +116,79 @@ public class Wine {
 
     /// Execute a `wine start /unix {url}` command returning the output result
     public static func runProgram(
-        at url: URL, args: [String] = [], bottle: Bottle, environment: [String: String] = [:]
+        at url: URL,
+        args: [String] = [],
+        bottle: Bottle,
+        environment: [String: String] = [:],
+        timeline: LaunchTimeline? = nil,
+        beacon: WineLaunchBundle? = nil
     ) async throws {
+        if currentLogSessionURL != nil {
+            try await runProgramInSession(
+                at: url,
+                args: args,
+                bottle: bottle,
+                environment: environment,
+                timeline: timeline,
+                beacon: beacon
+            )
+        } else {
+            try await withLogSession(for: bottle) {
+                try await runProgramInSession(
+                    at: url,
+                    args: args,
+                    bottle: bottle,
+                    environment: environment,
+                    timeline: timeline,
+                    beacon: beacon
+                )
+            }
+        }
+    }
+
+    private static func runProgramInSession(
+        at url: URL,
+        args: [String],
+        bottle: Bottle,
+        environment: [String: String],
+        timeline: LaunchTimeline?,
+        beacon: WineLaunchBundle?
+    ) async throws {
+        let timeline = timeline ?? LaunchTimeline(label: url.lastPathComponent)
+        timeline.mark("program launch requested")
+
+        let launchedProgram = bottle.programs
+            .first(where: { $0.url.isSameFile(as: url) })
+
+        // Direct callers (installers, files, launch buttons) do not go through
+        // Program.runInWine(), so start their beacon here before any wait or
+        // runtime preparation. A caller that already started one passes it in.
+        var activeBeacon = beacon
+        if activeBeacon == nil {
+            activeBeacon = WineLaunchBundle.launch(
+                for: url,
+                displayName: launchedProgram?.launchDisplayName,
+                icon: launchedProgram?.launchIcon,
+                timeout: 90
+            )
+            timeline.mark(
+                activeBeacon == nil ? "launch beacon unavailable" : "launch beacon requested"
+            )
+        }
+
+        timeline.mark("waiting for prewarm")
         await waitForPrewarm(bottle: bottle)
+        timeline.mark("prewarm ready; waiting for wineserver")
         await waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline.mark("wineserver check complete")
         // The main interface prewarm normally prepared this already, but a
         // launch must not depend on that view having appeared.
         try await WineRuntimeManager.ensureIsolatedRuntime(
             bottle: bottle,
             baseRuntimeId: bottle.settings.wineRuntimeId
         )
+        timeline.mark("isolated runtime ready")
 
-        let launchedProgram = bottle.programs
-            .first(where: { $0.url.isSameFile(as: url) })
         var launchEnvironment = environment
         let gameModeLoader: URL?
         if let launchedProgram {
@@ -140,12 +200,13 @@ public class Wine {
         } else {
             gameModeLoader = nil
         }
-        let nativeDock = WineDockIcon.prepare(
+        _ = WineDockIcon.prepare(
             for: bottle,
             gameModeLoader: gameModeLoader,
             displayName: launchedProgram?.launchDisplayName,
             environment: &launchEnvironment
         )
+        timeline.mark("Game Mode bundle ready")
 
         if bottle.settings.dxvk {
             try enableDXVK(bottle: bottle)
@@ -155,7 +216,9 @@ public class Wine {
         if isLauncher {
             // A hidden/stale HYP process keeps HoYoPlay's singleton and makes a
             // new launch silently exit without showing its window.
+            timeline.mark("checking stale launcher processes")
             HoYoPlayLaunch.terminateStaleLauncherProcesses()
+            timeline.mark("stale launcher check complete")
         }
 
         var arguments = args
@@ -172,7 +235,13 @@ public class Wine {
 
         // The helper polls for HoYoPlay's window, so start it before the
         // launcher itself. A stale instance was terminated above already.
+        if isLauncher {
+            timeline.mark("requesting titlebar helper")
+        }
         HoYoPlayLaunch.hideNativeTitleBarIfNeeded(for: url, bottle: bottle)
+        if isLauncher {
+            timeline.mark("titlebar helper requested")
+        }
 
         if isLauncher {
             // Catch games HoYoPlay starts itself and relaunch them through
@@ -180,14 +249,9 @@ public class Wine {
             HoYoPlayLaunch.startGameLaunchInterceptor(bottle: bottle)
         }
 
-        let beacon = nativeDock ? nil : WineLaunchBundle.launch(
-            for: url,
-            displayName: launchedProgram?.launchDisplayName,
-            icon: launchedProgram?.launchIcon
-        )
-
         var startStatus: Int32 = 0
         do {
+            timeline.mark("Wine launch starting")
             for await output in try Self.runWineProcess(
                 name: url.lastPathComponent,
                 args: ["start", "/unix", url.path(percentEncoded: false)] + arguments,
@@ -195,17 +259,24 @@ public class Wine {
                 environment: launchEnvironment,
                 executableURL: gameModeLoader
             ) {
-                if case .terminated(let process) = output {
+                switch output {
+                case .started(let process):
+                    timeline.mark("wine start process started pid=\(process.processIdentifier)")
+                case .terminated(let process):
                     startStatus = process.terminationStatus
+                    timeline.mark("wine start process exited status=\(startStatus)")
+                default:
+                    break
                 }
             }
         } catch {
-            beacon?.stop()
+            activeBeacon?.stop()
+            timeline.mark("launch error: \(error.localizedDescription)")
             throw error
         }
 
         if startStatus != 0 {
-            beacon?.stop()
+            activeBeacon?.stop()
         }
 
         // `wine start` exits before HoYoPlay's CEF window is visible. Keep the
@@ -213,13 +284,17 @@ public class Wine {
         // the UI looks finished while the window is still missing and the user
         // clicks the pin again.
         if let windowSnapshot, !windowSnapshot.hasVisibleWindow {
+            timeline.mark("waiting for launcher window")
             let appeared = await WineWindowSnapshot.waitForNewWindow(
                 since: windowSnapshot,
-                timeout: 25
+                timeout: 60
             )
+            timeline.mark(appeared ? "launcher window visible" : "launcher window wait timed out")
             if !appeared {
-                beacon?.stop()
+                activeBeacon?.stop()
             }
+        } else if isLauncher {
+            timeline.mark("launcher window already visible")
         }
 
         if isLauncher {
@@ -410,11 +485,11 @@ public class Wine {
     public static func waitForWineserverToExitIfIdle(
         bottle: Bottle, timeout: TimeInterval = 8.0
     ) async {
-        guard !HoYoPlayLaunch.hasLauncherProcesses() else { return }
         // A prewarmed server is intentionally persistent for a bounded time;
         // waiting for it to exit here would add a fixed delay to every launch
         // and post-game cleanup. Shut it down explicitly with -k when needed.
         if await hasPersistentPrewarmServer(bottle: bottle) { return }
+        guard !HoYoPlayLaunch.hasLauncherProcesses() else { return }
         await waitForWineserverToExit(bottle: bottle, timeout: timeout)
     }
 
@@ -643,6 +718,34 @@ enum RegistryType: String {
 
 extension Wine {
     public static let logsFolder = WhiskyPaths.logsRoot
+    private static let logAppendLock = NSLock()
+
+    /// Append a small line to the log session shared by this launch.
+    ///
+    /// Each marker opens and closes the file so it cannot interfere with the
+    /// long-lived handles that stream Wine process output.
+    public static func appendToCurrentLog(_ line: String) {
+        guard let sessionURL = currentLogSessionURL else { return }
+        logAppendLock.lock()
+        defer { logAppendLock.unlock() }
+        do {
+            let handle = try openLogFileForAppending(at: sessionURL)
+            defer { try? handle.close() }
+            try handle.write(contentsOf: Data(line.utf8))
+        } catch {
+            Logger.wineKit.debug("Could not append launch timing: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Open a log file with `O_APPEND` so timing markers and Wine output from
+    /// separate handles cannot overwrite each other.
+    private static func openLogFileForAppending(at url: URL) throws -> FileHandle {
+        let fd = Darwin.open(url.path(percentEncoded: false), O_WRONLY | O_APPEND)
+        guard fd >= 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
 
     public static func withLogSession<T>(for bottle: Bottle?, operation: () async throws -> T) async throws -> T {
         if Self.currentLogSessionURL != nil {
@@ -676,14 +779,12 @@ extension Wine {
         try ensureLogsFolderExists()
 
         if let sessionURL = Self.currentLogSessionURL {
-            let handle = try FileHandle(forWritingTo: sessionURL)
-            try handle.seekToEnd()
-            return handle
+            return try openLogFileForAppending(at: sessionURL)
         }
 
         let fileURL = nextLogFileURL()
         try "".write(to: fileURL, atomically: true, encoding: .utf8)
-        return try FileHandle(forWritingTo: fileURL)
+        return try openLogFileForAppending(at: fileURL)
     }
 
     private static func createLogSessionURL(bottle: Bottle?) throws -> URL {

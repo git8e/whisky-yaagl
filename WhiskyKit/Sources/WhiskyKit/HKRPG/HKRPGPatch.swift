@@ -105,14 +105,23 @@ public enum HKRPGPatch {
         clearState(bottle: bottle)
     }
 
-    public static func applyAndRun(program: Program, args: [String], environment: [String: String]) async throws {
+    public static func applyAndRun(
+        program: Program,
+        args: [String],
+        environment: [String: String],
+        timeline: LaunchTimeline? = nil,
+        beacon: WineLaunchBundle? = nil
+    ) async throws {
         let bottle = program.bottle
         let prefixURL = bottle.url
         let exeURL = program.url
         let gameDir = exeURL.deletingLastPathComponent()
 
+        timeline?.mark("waiting for prewarm")
         await Wine.waitForPrewarm(bottle: bottle)
+        timeline?.mark("prewarm ready; waiting for wineserver")
         await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline?.mark("wineserver check complete")
 
         let runtimeId = bottle.settings.wineRuntimeId
         let runtime = WineRuntimes.runtime(id: runtimeId)
@@ -180,15 +189,17 @@ public enum HKRPGPatch {
             bottle: bottle,
             environment: &mergedEnv
         )
-        let nativeDock = WineDockIcon.prepare(
+        _ = WineDockIcon.prepare(
             for: bottle,
             gameModeLoader: gameModeLoader,
             displayName: program.launchDisplayName,
             environment: &mergedEnv
         )
+        timeline?.mark("Game Mode bundle ready")
 
         // Ensure Jadeite is installed into the prefix.
         try await HKRPGJadeite.ensureInstalled(bottle: bottle)
+        timeline?.mark("Jadeite ready")
 
         let work = try workDir(bottle: bottle)
         let batURL = work.appending(path: "hkrpg_run.bat", directoryHint: .notDirectory)
@@ -206,9 +217,9 @@ public enum HKRPGPatch {
         """
         try bat.write(to: batURL, atomically: true, encoding: .utf8)
         let batWine = toWinePath(batURL.path(percentEncoded: false))
+        timeline?.mark("launch batch ready")
 
         var exitCode: Int32 = 0
-        var beacon: WineLaunchBundle?
         do {
             if bottle.settings.hkrpgLaunchFixBlockNetwork {
                 let host = bottle.settings.proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -230,11 +241,7 @@ public enum HKRPGPatch {
                 }
             }
 
-            beacon = nativeDock ? nil : WineLaunchBundle.launch(
-                for: program.url,
-                displayName: program.launchDisplayName,
-                icon: program.launchIcon
-            )
+            timeline?.mark("Wine launch starting")
             for await output in try Wine.runWineProcess(
                 name: exeURL.lastPathComponent,
                 args: ["cmd", "/c", batWine],
@@ -246,8 +253,10 @@ public enum HKRPGPatch {
                 switch output {
                 case .started(let process):
                     beacon?.setProcessID(process.processIdentifier)
+                    timeline?.mark("Wine process started pid=\(process.processIdentifier)")
                 case .terminated(let p):
                     exitCode = p.terminationStatus
+                    timeline?.mark("Wine process exited status=\(exitCode)")
                     if exitCode != 0 {
                         beacon?.stop()
                     }
@@ -257,6 +266,7 @@ public enum HKRPGPatch {
             }
         } catch {
             beacon?.stop()
+            timeline?.mark("launch error: \(error.localizedDescription)")
             await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
             if let state {
                 await postRevert(bottle: bottle, gameDir: gameDir, prefixURL: prefixURL, state: state)
@@ -264,7 +274,9 @@ public enum HKRPGPatch {
             throw error
         }
 
+        timeline?.mark("waiting for post-launch wineserver idle")
         await Wine.waitForWineserverToExitIfIdle(bottle: bottle)
+        timeline?.mark("post-launch wineserver idle")
         if let state {
             await postRevert(bottle: bottle, gameDir: gameDir, prefixURL: prefixURL, state: state)
         }
