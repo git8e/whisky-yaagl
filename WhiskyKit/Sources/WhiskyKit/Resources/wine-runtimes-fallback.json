@@ -1,8 +1,28 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T08:09:53Z",
-  "defaultRuntimeId": "11.23-devel-dxmt-0.81-r11",
+  "generatedAt": "2026-12-17T16:17:28Z",
+  "defaultRuntimeId": "11.23-devel-dxmt-0.81-r12",
   "runtimes": [
+    {
+      "id": "11.23-devel-dxmt-0.81-r12",
+      "track": "vintner-devel",
+      "displayName": "Wine 11.23 devel + DXMT 0.81 (Vintner, r12)",
+      "version": "11.23",
+      "revision": 12,
+      "sha256": "b8e6e63ccdf520d404fa0216751871a2388358d0eb285047ede756abeea0b8fb",
+      "remoteURL": "https://github.com/git8e/vintner/releases/download/wine-11.23-devel-dxmt-0.81-r12/wine-11.23-devel-dxmt-0.81-r12.tar.xz",
+      "archive": {
+        "winePathInArchive": "wine"
+      },
+      "recommended": true,
+      "patchProfile": "base",
+      "nativeAudioFollow": true,
+      "nativeDockIcon": true,
+      "nativeGameMode": true,
+      "renderBackend": "dxmt",
+      "bundledDXMT": true,
+      "inProcessFPS": true
+    },
     {
       "id": "11.23-devel-dxmt-0.81-r11",
       "track": "vintner-devel",
@@ -14,7 +34,7 @@
       "archive": {
         "winePathInArchive": "wine"
       },
-      "recommended": true,
+      "recommended": false,
       "patchProfile": "base",
       "nativeAudioFollow": true,
       "nativeDockIcon": true,

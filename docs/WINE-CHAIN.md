@@ -154,23 +154,25 @@ macdrv_functions = dlsym(RTLD_DEFAULT, "macdrv_functions");
 
 ## 6. 目标配置：Wine 11.23 + DXMT 0.81
 
-现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r11`，由本项目 CI 在
+现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r12`，由本项目 CI 在
 WineHQ 11.23 上构建，DXMT 0.81 已内置，GStreamer framework/插件/scanner 已随
 runtime 打包，MoltenVK ICD 使用相对 `library_path`。CI 会验证 `winemac` 导出、
 DXMT 文件、自包含性、原生能力标记和 `wine --version`；游戏与反作弊兼容性仍需
 按实际程序测试。
 
-r11 包含 r10 的全部原生能力：始终启用的原生音频跟随（0016/0022）、原生 Dock
+r12 包含 r11 的全部原生能力：始终启用的原生音频跟随（0016/0022）、原生 Dock
 图标（0017）、单游戏 Dock tile 与启动弹跳（0020/0023）、IME 底部居中回退
 （0021），以及每个游戏独立 `.app` bundle 的 `vintner-gamemode` helper（支持
 Game Mode、应用名称和图标）。r11 新增由 Windows 程序自身通过 `WM_NCCALCSIZE`
 控制标题栏显示/隐藏的 winemac/win32u 补丁（0024）：程序保留 `WS_CAPTION` 并
 把客户区扩展到整个窗口时，Cocoa 只隐藏标题栏及其按钮，保留阴影、缩放和非激活
-行为，不再需要按应用名检测或 `unframe-hyp` 辅助程序。HoYoPlay 的标题栏因此由
+行为，不再需要按应用名检测或 `unframe-hyp` 辅助程序。r12 修正了 0024 的可见
+区域计算：Cocoa 窗口框架只跟随程序最终客户区，不再把未覆盖的非客户区边框带入
+内容区，因此隐藏标题栏时不会留下左右下约 3px 的白边。HoYoPlay 的标题栏因此由
 其自身的 `TitlebarLess` 实现直接控制。清单中 `nativeAudioFollow` /
-`nativeDockIcon` / `nativeGameMode` 对 r11 均为 `true`。r10/r9/r8/r7/r6 仍可用；
-r9 的旧 Game Mode helper 带有上述链接缺陷，不建议继续使用；r2/r3 已从下载清单
-移除。
+`nativeDockIcon` / `nativeGameMode` 对 r12 均为 `true`。r11/r10/r9/r8/r7/r6
+仍可用；r11 的 0024 会保留约 3px 白边，r9 的旧 Game Mode helper 带有上述链接
+缺陷，不建议继续使用；r2/r3 已从下载清单移除。
 旧运行时保留启动器的 dylib / beacon 回退路径。输出设备切换、模板图标外观、
 多进程单图标、完整启动动画和真全屏 Game Mode 仍需在 Whisky 中按实际程序手动确认。
 
@@ -208,7 +210,8 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 | `11.8-dxmt-signed-with-patches` | riverfog7 配方 @ 11.8，yaagl 构建 | `654f547` |
 | `11.8-dxmt-signed` | riverfog7 配方 @ 11.8，dawn-signed 构建 | `0.80`（有签名） |
 | `11.0-1-crossover-signed` | CrossOver 分支，yaagl 构建 | `654f547` |
-| `11.23-devel-dxmt-0.81-r11` | Vintner 构建，WineHQ 11.23，程序自身控制标题栏（0024），原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r12` | Vintner 构建，WineHQ 11.23，程序自身控制标题栏（0024，Cocoa 框架贴合客户区无白边），原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r11` | Vintner 历史构建，WineHQ 11.23，程序自身控制标题栏（0024，隐藏标题栏但保留约 3px 白边），原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `11.23-devel-dxmt-0.81-r10` | Vintner 历史构建，原生音频/Dock、单游戏 Dock tile/Game Mode（修复嵌套 bundle 链接），GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `11.23-devel-dxmt-0.81-r9` | Vintner 历史构建，Game Mode 嵌套 bundle 链接缺陷（以 11 退出） | `0.81`（内置） |
 | `11.23-devel-dxmt-0.81-r8` | Vintner 构建，WineHQ 11.23，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
