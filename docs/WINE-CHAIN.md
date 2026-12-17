@@ -154,19 +154,21 @@ macdrv_functions = dlsym(RTLD_DEFAULT, "macdrv_functions");
 
 ## 6. 目标配置：Wine 11.23 + DXMT 0.81
 
-现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r10`，由本项目 CI 在
+现状：Vintner 已发布基础产物 `wine-11.23-devel-dxmt-0.81-r11`，由本项目 CI 在
 WineHQ 11.23 上构建，DXMT 0.81 已内置，GStreamer framework/插件/scanner 已随
 runtime 打包，MoltenVK ICD 使用相对 `library_path`。CI 会验证 `winemac` 导出、
 DXMT 文件、自包含性、原生能力标记和 `wine --version`；游戏与反作弊兼容性仍需
 按实际程序测试。
 
-r10 包含始终启用的原生音频跟随（0016/0022）、原生 Dock 图标（0017）、单游戏
-Dock tile 与 0.9 秒启动弹跳（0020/0023）、IME 底部居中回退（0021），以及
-每个游戏独立 `.app` bundle 的 `vintner-gamemode` helper（支持 Game Mode、
-应用名称和图标）。r10 修复了嵌套 `GameMode/<key>/<name>.app` 布局里相对符号
-链接层级少一级导致 Wine 找不到 `share/wine/nls` 并以 11 退出的问题，并在切换
-运行时前先停止旧的预热 wineserver。清单中 `nativeAudioFollow` /
-`nativeDockIcon` / `nativeGameMode` 对 r10 均为 `true`。r9/r8/r7/r6 仍可用；
+r11 包含 r10 的全部原生能力：始终启用的原生音频跟随（0016/0022）、原生 Dock
+图标（0017）、单游戏 Dock tile 与启动弹跳（0020/0023）、IME 底部居中回退
+（0021），以及每个游戏独立 `.app` bundle 的 `vintner-gamemode` helper（支持
+Game Mode、应用名称和图标）。r11 新增由 Windows 程序自身通过 `WM_NCCALCSIZE`
+控制标题栏显示/隐藏的 winemac/win32u 补丁（0024）：程序保留 `WS_CAPTION` 并
+把客户区扩展到整个窗口时，Cocoa 只隐藏标题栏及其按钮，保留阴影、缩放和非激活
+行为，不再需要按应用名检测或 `unframe-hyp` 辅助程序。HoYoPlay 的标题栏因此由
+其自身的 `TitlebarLess` 实现直接控制。清单中 `nativeAudioFollow` /
+`nativeDockIcon` / `nativeGameMode` 对 r11 均为 `true`。r10/r9/r8/r7/r6 仍可用；
 r9 的旧 Game Mode helper 带有上述链接缺陷，不建议继续使用；r2/r3 已从下载清单
 移除。
 旧运行时保留启动器的 dylib / beacon 回退路径。输出设备切换、模板图标外观、
@@ -181,16 +183,9 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 
 1. 环境：Xcode、MacPorts、llvm-mingw（Gcenx 配方当前用 20261117）。
 2. 取 `Gcenx/macports-wine` 的 `emulators/wine-devel`（11.23）。
-3. 把四个基础补丁按 `0900`–`0903` 放进 `files/`，并在 Portfile 的
-   `patchfiles-append` 里按顺序加入：
-
-   ```
-   patchfiles-append \
-       0900-winemac-DXMT-export.diff \
-       0901-winemetal-new-stub.diff \
-       0902-winecoreaudio-follow-default-output.diff \
-       0903-winemac-native-app-icon.diff
-   ```
+3. 按 `patches/catalog.json` 和 `scripts/prepare-overlay.sh` 的顺序安装基础
+   补丁（`0900`–`0909`），并在 Portfile 的 `patchfiles-append` 中按同样顺序
+   加入。
 
 4. `sudo port install wine-devel`（首次会拉源码和依赖，约 1–2 小时）。
 5. 验证导出：`dyld_info -exports .../x86_64-unix/winemac.so | grep macdrv`
@@ -213,7 +208,8 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 | `11.8-dxmt-signed-with-patches` | riverfog7 配方 @ 11.8，yaagl 构建 | `654f547` |
 | `11.8-dxmt-signed` | riverfog7 配方 @ 11.8，dawn-signed 构建 | `0.80`（有签名） |
 | `11.0-1-crossover-signed` | CrossOver 分支，yaagl 构建 | `654f547` |
-| `11.23-devel-dxmt-0.81-r10` | Vintner 构建，WineHQ 11.23，原生音频/Dock、单游戏 Dock tile/Game Mode（修复嵌套 bundle 链接），GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r11` | Vintner 构建，WineHQ 11.23，程序自身控制标题栏（0024），原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
+| `11.23-devel-dxmt-0.81-r10` | Vintner 历史构建，原生音频/Dock、单游戏 Dock tile/Game Mode（修复嵌套 bundle 链接），GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `11.23-devel-dxmt-0.81-r9` | Vintner 历史构建，Game Mode 嵌套 bundle 链接缺陷（以 11 退出） | `0.81`（内置） |
 | `11.23-devel-dxmt-0.81-r8` | Vintner 构建，WineHQ 11.23，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `11.23-devel-dxmt-0.81-r7` / `r6` | Vintner 历史构建，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |

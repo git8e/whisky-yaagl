@@ -229,19 +229,8 @@ public class Wine {
             }
         }
 
-        // Snapshot before the helper starts, so only a new visible window
-        // satisfies the wait below.
+        // Snapshot before launch so only a new visible window satisfies the wait below.
         let windowSnapshot = isLauncher ? WineWindowSnapshot.capture() : nil
-
-        // The helper polls for HoYoPlay's window, so start it before the
-        // launcher itself. A stale instance was terminated above already.
-        if isLauncher {
-            timeline.mark("requesting titlebar helper")
-        }
-        HoYoPlayLaunch.hideNativeTitleBarIfNeeded(for: url, bottle: bottle)
-        if isLauncher {
-            timeline.mark("titlebar helper requested")
-        }
 
         if isLauncher {
             // Catch games HoYoPlay starts itself and relaunch them through
@@ -323,16 +312,6 @@ public class Wine {
         let env = constructWineEnvironment(for: bottle, environment: launchEnvironment)
         for environment in env {
             wineCmd = "\(environment.key)=\"\(environment.value)\" " + wineCmd
-        }
-
-        if let helper = HoYoPlayLaunch.titleBarHelperURL, HoYoPlayLaunch.isLauncher(at: url) {
-            var helperCmd = "\(wineBinary.esc) \(helper.esc)"
-            for environment in env {
-                helperCmd = "\(environment.key)=\"\(environment.value)\" " + helperCmd
-            }
-            // The helper waits for HoYoPlay's window, so run it in the
-            // background and start the launcher right away.
-            wineCmd = "( \(helperCmd) >/dev/null 2>&1 & ) ; " + wineCmd
         }
 
         return wineCmd

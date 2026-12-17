@@ -41,40 +41,6 @@ public enum HoYoPlayLaunch {
         "QT_QUICK_BACKEND": "software"
     ]
 
-    /// Helper that removes `WS_CAPTION` from HoYoPlay's main window.
-    static var titleBarHelperURL: URL? {
-        Bundle.module.url(forResource: "unframe-hyp", withExtension: "exe")
-    }
-
-    /// Hides the native macOS title bar above HoYoPlay's own header.
-    ///
-    /// HoYoPlay keeps `WS_CAPTION` on its top-level window, which makes Wine's
-    /// Mac driver draw a real `NSWindow` title bar. Wine 11 removed the old
-    /// per-application `Decorated` setting, so the caption is removed from
-    /// inside Windows by a small helper that runs in the same prefix. The
-    /// helper waits for the window to appear, so call this before launching.
-    public static func hideNativeTitleBarIfNeeded(for url: URL, bottle: Bottle) {
-        guard isLauncher(at: url), let helper = titleBarHelperURL else { return }
-
-        // Use a child task (not detached) so the running launch's log session
-        // task-local is inherited. Otherwise the helper could create a new log
-        // file with the same second-resolution name and truncate the launch log.
-        Task(priority: .utility) {
-            do {
-                let stream = try Wine.runWineProcess(
-                    name: "unframe-hyp",
-                    args: [helper.path(percentEncoded: false)],
-                    bottle: bottle
-                )
-                for await _ in stream { }
-            } catch {
-                Logger.wineKit.warning(
-                    "Could not start the HoYoPlay title bar helper: \(error.localizedDescription)"
-                )
-            }
-        }
-    }
-
     /// Activate the first new Wine window after `snapshot`. Installers started
     /// with `wine start` can open behind Whisky, which makes their buttons look
     /// unresponsive until the window is clicked once.
