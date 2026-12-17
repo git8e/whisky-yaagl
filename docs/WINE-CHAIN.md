@@ -170,9 +170,11 @@ Game Mode、应用名称和图标）。r11 新增由 Windows 程序自身通过 
 区域计算：Cocoa 窗口框架只跟随程序最终客户区，不再把未覆盖的非客户区边框带入
 内容区，因此隐藏标题栏时不会留下左右下约 3px 的白边。HoYoPlay 的标题栏因此由
 其自身的 `TitlebarLess` 实现直接控制。清单中 `nativeAudioFollow` /
-`nativeDockIcon` / `nativeGameMode` 对 r12 均为 `true`。r11/r10/r9/r8/r7/r6
-仍可用；r11 的 0024 会保留约 3px 白边，r9 的旧 Game Mode helper 带有上述链接
-缺陷，不建议继续使用；r2/r3 已从下载清单移除。
+`nativeDockIcon` / `nativeGameMode` 对 r12 均为 `true`。下载清单中的 Vintner
+条目只保留 r12；r11 及更早的 Vintner 运行时不再出现在 Whisky 的下载列表，
+对应 GitHub release 仍保留用于历史对照。已安装的旧运行时仍可继续使用，但
+不再推荐；r11 的 0024 会保留约 3px 白边，r9 的旧 Game Mode helper 带有上述
+链接缺陷。
 旧运行时保留启动器的 dylib / beacon 回退路径。输出设备切换、模板图标外观、
 多进程单图标、完整启动动画和真全屏 Game Mode 仍需在 Whisky 中按实际程序手动确认。
 
@@ -211,11 +213,6 @@ Gcenx 的 fork 里，我抽查了 5 个 2026-11 之后还有提交的
 | `11.8-dxmt-signed` | riverfog7 配方 @ 11.8，dawn-signed 构建 | `0.80`（有签名） |
 | `11.0-1-crossover-signed` | CrossOver 分支，yaagl 构建 | `654f547` |
 | `11.23-devel-dxmt-0.81-r12` | Vintner 构建，WineHQ 11.23，程序自身控制标题栏（0024，Cocoa 框架贴合客户区无白边），原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
-| `11.23-devel-dxmt-0.81-r11` | Vintner 历史构建，WineHQ 11.23，程序自身控制标题栏（0024，隐藏标题栏但保留约 3px 白边），原生音频/Dock、单游戏 Dock tile/Game Mode，GStreamer + MoltenVK ICD | `0.81`（内置） |
-| `11.23-devel-dxmt-0.81-r10` | Vintner 历史构建，原生音频/Dock、单游戏 Dock tile/Game Mode（修复嵌套 bundle 链接），GStreamer + MoltenVK ICD | `0.81`（内置） |
-| `11.23-devel-dxmt-0.81-r9` | Vintner 历史构建，Game Mode 嵌套 bundle 链接缺陷（以 11 退出） | `0.81`（内置） |
-| `11.23-devel-dxmt-0.81-r8` | Vintner 构建，WineHQ 11.23，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
-| `11.23-devel-dxmt-0.81-r7` / `r6` | Vintner 历史构建，原生音频/Dock，GStreamer + MoltenVK ICD | `0.81`（内置） |
 | `gcenx-11.23` 等 | Gcenx 原版，无补丁 | 不支持 |
 
 这张表就是"来源不一致"的根源：**同一个 Wine 版本号下，可能对应两种构建、
