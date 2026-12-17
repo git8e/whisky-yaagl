@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T17:24:47Z",
+  "generatedAt": "2026-12-17T17:29:29Z",
   "defaultRuntimeId": "11.23-devel-dxmt-0.81-r12",
   "runtimes": [
     {
@@ -120,20 +120,6 @@
       "revision": 1,
       "sha256": "12be8c6a12ac930caf40b67b579a7790d6ce7a79142d144cbb489c6e9b2660fe",
       "remoteURL": "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.7/wine-devel-11.7-osx64.tar.xz",
-      "renderBackend": null,
-      "archive": {
-        "winePathInArchive": "Wine Devel.app/Contents/Resources/wine"
-      },
-      "recommended": false
-    },
-    {
-      "id": "11.17-dxmt",
-      "track": "gcenx-baseline",
-      "displayName": "Wine 11.17 (Gcenx upstream baseline, no DXMT)",
-      "version": "11.17",
-      "revision": 1,
-      "sha256": "c2b3a8274dbc594deaa64e40469b607cbc4aa8ef5656dec4c5f6f3dac0da770c",
-      "remoteURL": "https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.17/wine-devel-11.17-osx64.tar.xz",
       "renderBackend": null,
       "archive": {
         "winePathInArchive": "Wine Devel.app/Contents/Resources/wine"

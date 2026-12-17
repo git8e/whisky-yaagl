@@ -19,8 +19,8 @@ struct FPSUnlockView: View {
         _status = State(initialValue: nil)
     }
 
-    private var helperAvailable: Bool {
-        HK4eFPSUnlock.supportsInProcess(bottle: bottle) || HK4eFPSUnlock.helperURL != nil
+    private var runtimeSupported: Bool {
+        HK4eFPSUnlock.supportsInProcess(bottle: bottle)
     }
 
     private var detectedGameURL: URL? {
@@ -73,12 +73,12 @@ struct FPSUnlockView: View {
 
     private var statusState: HK4eFPSUnlock.State {
         guard bottle.settings.hk4eFPSUnlockEnabled else { return .disabled }
-        guard helperAvailable else { return .error }
+        guard runtimeSupported else { return .error }
         return status?.state ?? .waiting
     }
 
     private var statusText: String {
-        if !helperAvailable {
+        if !runtimeSupported {
             return String(localized: "fpsUnlock.status.error")
         }
         if !bottle.settings.hk4eFPSUnlockEnabled {
@@ -103,7 +103,7 @@ struct FPSUnlockView: View {
     }
 
     private var statusColor: Color {
-        if !helperAvailable {
+        if !runtimeSupported {
             return .red
         }
         guard bottle.settings.hk4eFPSUnlockEnabled else { return .secondary }
@@ -120,8 +120,8 @@ struct FPSUnlockView: View {
     }
 
     private var errorMessage: String? {
-        if !helperAvailable {
-            return String(localized: "fpsUnlock.error.helperMissing")
+        if !runtimeSupported {
+            return String(localized: "fpsUnlock.error.runtimeUnsupported")
         }
         guard bottle.settings.hk4eFPSUnlockEnabled, statusState == .error else {
             return nil
@@ -194,8 +194,8 @@ struct FPSUnlockView: View {
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !helperAvailable {
-                    Text("fpsUnlock.error.helperMissing.detail")
+                if !runtimeSupported {
+                    Text("fpsUnlock.error.runtimeUnsupported.detail")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -217,9 +217,7 @@ struct FPSUnlockView: View {
             await monitorStatus()
         }
         .onAppear {
-            // This covers the case where the game was already running when
-            // Whisky was restarted. If the game is not running yet, the helper
-            // will be started by the normal launch path instead.
+            // Keep the on-disk config in sync when the view appears.
             HK4eFPSUnlock.applyConfiguration(bottle: bottle)
             refreshStatus()
         }

@@ -88,7 +88,8 @@ struct BottleView: View {
                         Form {
                             sidebarLink("tab.programs", systemImage: "list.bullet", stage: .programs)
                             sidebarLink("tab.config", systemImage: "gearshape", stage: .config)
-                            if bottle.settings.gamePreset == .hk4e {
+                            if bottle.settings.gamePreset == .hk4e,
+                               HK4eFPSUnlock.supportsInProcess(bottle: bottle) {
                                 sidebarLink("fpsUnlock.title", systemImage: "speedometer", stage: .fpsUnlock)
                             }
                             sidebarLink("keyMacros.title", systemImage: "keyboard", stage: .keyMacros)
@@ -169,11 +170,6 @@ struct BottleView: View {
                 bottle.refreshProgramsAndPinsFromDisk()
                 refreshHoYoPlayInstalledState()
                 refreshSteamInstalledState()
-                if bottle.settings.gamePreset == .hk4e {
-                    // Resume the host-side monitor after an app restart. It
-                    // only starts the helper once the game process is present.
-                    HK4eFPSUnlock.applyConfiguration(bottle: bottle)
-                }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 // HoYoPlay can finish installing or launching a game while

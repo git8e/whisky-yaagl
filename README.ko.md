@@ -43,7 +43,7 @@ macOS에서 Windows 게임과 애플리케이션을 실행하기 위한 비공�
 - Bottle별 키 매크로와 마우스 측면 버튼 트리거를 지원합니다.
 - 게임 내 영상과 오디오 재생을 개선하는 Bottle별 GStreamer 미디어 지원.
 - 여러 Bottle/게임 동시 실행, 개별 프록시 설정, APFS clone 복제를 지원합니다.
-- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-ko-dark.svg"><img src="images/game-1-ko.svg" width="42" height="24" align="top"></picture> FPS 잠금 해제(미리보기):** 지원 대상 OS/CN 클라이언트에서만 동작합니다. `30 / 60 / 90 / 120 / 144 / 165 / 240` 중에서 선택하거나 `30`~`240` 사이의 사용자 지정 값을 입력할 수 있습니다. 선택적 백그라운드 모드는 클라이언트가 포커스를 잃으면 10 FPS로 낮추며, 도우미는 기능이 활성화되고 클라이언트가 실행 중일 때만 작동합니다.
+- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-ko-dark.svg"><img src="images/game-1-ko.svg" width="42" height="24" align="top"></picture> FPS 잠금 해제(미리보기):** 권장 Vintner r12 런타임이 필요하며 지원 대상 OS/CN 클라이언트에서만 동작합니다. `30 / 60 / 90 / 120 / 144 / 165 / 240` 중에서 선택하거나 `30`~`240` 사이의 사용자 지정 값을 입력할 수 있습니다. 선택적 백그라운드 모드는 클라이언트가 포커스를 잃으면 10 FPS로 낮춥니다. 프레임레이트 작업자는 게임 프로세스 내에서 실행되며, 구버전 Wine 런타임에서는 FPS 잠금 해제가 제공되지 않습니다.
 
 ## 시스템 요구 사항
 

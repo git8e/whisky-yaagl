@@ -573,12 +573,13 @@ public class Wine {
                 try? FileManager.default.createDirectory(at: dxmtLogsRoot, withIntermediateDirectories: true)
             }
             result["DXMT_LOG_PATH"] = dxmtLogsRoot.path(percentEncoded: false)
-            // DXMT applies its own D3D11 frame-rate cap. Keep the previous 60
-            // default unless the HK4e FPS unlock is enabled, in which case
-            // allow the full supported range so changing the target does not
-            // require restarting the game.
+            // DXMT applies its own D3D11 frame-rate cap. Keep the 60 default
+            // unless the in-process HK4e FPS worker is available and enabled,
+            // in which case allow the full supported range so changing the
+            // target does not require restarting the game.
             let dxmtMaxFrameRate = bottle.settings.gamePreset == .hk4e &&
-                bottle.settings.hk4eFPSUnlockEnabled ? 240 : 60
+                bottle.settings.hk4eFPSUnlockEnabled &&
+                HK4eFPSUnlock.supportsInProcess(bottle: bottle) ? 240 : 60
             result["DXMT_CONFIG"] = "d3d11.preferredMaxFrameRate=\(dxmtMaxFrameRate);"
             // Keep DXMT config per-bottle to avoid cross-bottle side effects.
             result["DXMT_CONFIG_FILE"] = bottle.url.appending(path: "dxmt.conf").path(percentEncoded: false)

@@ -43,7 +43,7 @@
 - 支援依容器隔離的按鍵巨集，可綁定滑鼠側鍵觸發。
 - 支援依容器設定 GStreamer 媒體，改善遊戲內影片與音訊播放。
 - 支援同時執行多個容器/遊戲、個別代理設定和 APFS clone 快速複製。
-- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-zh-hant-dark.svg"><img src="images/game-1-zh-hant.svg" width="52" height="24" align="top"></picture> 解鎖幀率（預覽）**：僅支援對應的國際服/國服客戶端。可從 `30 / 60 / 90 / 120 / 144 / 165 / 240` 中選擇，也可直接輸入 `30–240` 的自訂值；選用的背景降幀會在客戶端失去焦點時降到 10 FPS，輔助程序僅在功能啟用且客戶端執行時運作。
+- **<picture><source media="(prefers-color-scheme: dark)" srcset="images/game-1-zh-hant-dark.svg"><img src="images/game-1-zh-hant.svg" width="52" height="24" align="top"></picture> 解鎖幀率（預覽）**：需要推薦的 Vintner r12 執行階段，僅支援對應的國際服/國服客戶端。可從 `30 / 60 / 90 / 120 / 144 / 165 / 240` 中選擇，也可直接輸入 `30–240` 的自訂值；選用的背景降幀會在客戶端失去焦點時降到 10 FPS。幀率處理由遊戲行程內模組執行，舊版 Wine 執行階段不再提供幀率解鎖。
 
 ## 系統需求
 

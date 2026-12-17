@@ -237,10 +237,8 @@ public enum HK4ePatch {
         let batWine = toWinePath(batURL.path(percentEncoded: false))
         timeline?.mark("launch batch ready")
 
-        // Write the current FPS settings before launch and start the host-side
-        // monitor. The helper itself is started only after the real game
-        // process appears: adding a helper process during Genshin's early
-        // startup makes its protection terminate the game with exit code 5.
+        // Write the current in-process FPS settings before launch. The runtime
+        // worker reads them from the game process.
         HK4eFPSUnlock.prepareForLaunch(bottle: bottle)
         timeline?.mark("FPS configuration ready")
 

@@ -30861,46 +30861,46 @@
         }
       }
     },
-    "fpsUnlock.error.helperMissing" : {
+    "fpsUnlock.error.runtimeUnsupported" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "FPS unlock helper is missing"
+            "value" : "FPS unlock requires the Vintner runtime"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "帧率解锁组件缺失"
+            "value" : "帧率解锁需要 Vintner 运行时"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "幀率解鎖組件缺失"
+            "value" : "幀率解鎖需要 Vintner 執行階段"
           }
         }
       }
     },
-    "fpsUnlock.error.helperMissing.detail" : {
+    "fpsUnlock.error.runtimeUnsupported.detail" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The helper is downloaded during the app build. Rebuild the app to restore it."
+            "value" : "Select the recommended Vintner r12 runtime for this bottle. Older Wine runtimes no longer support FPS unlock."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "该组件在构建应用时下载，重新构建应用即可恢复。"
+            "value" : "请为该容器选择推荐的 Vintner r12 运行时。旧版 Wine 不再支持帧率解锁。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "該組件在構建應用時下載，重新構建應用即可恢復。"
+            "value" : "請為該容器選擇推薦的 Vintner r12 執行階段。舊版 Wine 不再支援幀率解鎖。"
           }
         }
       }
@@ -30910,19 +30910,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The helper reported an unknown error. Open the log for details."
+            "value" : "The in-process worker reported an unknown error. Open the log for details."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "组件报告了未知错误，请打开日志查看详情。"
+            "value" : "内置模块报告了未知错误，请打开日志查看详情。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "組件報告了未知錯誤，請開啟日誌查看詳情。"
+            "value" : "內建模組報告了未知錯誤，請開啟日誌查看詳情。"
           }
         }
       }

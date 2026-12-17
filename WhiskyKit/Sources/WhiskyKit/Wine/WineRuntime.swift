@@ -75,7 +75,7 @@ public struct WineRuntime: Identifiable, Hashable, Sendable, Codable {
     /// Older runtimes omit the field and keep the launch beacon path.
     public var nativeGameMode: Bool?
     /// True when the runtime contains the in-process HK4e FPS unlock worker.
-    /// Older runtimes omit the field and continue to use the helper process.
+    /// Older runtimes omit the field and do not expose FPS unlock.
     public var inProcessFPS: Bool?
 
     public init(

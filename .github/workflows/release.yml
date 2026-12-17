@@ -44,12 +44,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.inputs.tag || github.ref }}
-          submodules: recursive
-
-      - name: Fetch FPS unlock helper
-        run: |
-          set -euxo pipefail
-          Scripts/fetch_fps_unlock.sh
 
       - name: Select Xcode
         run: |
