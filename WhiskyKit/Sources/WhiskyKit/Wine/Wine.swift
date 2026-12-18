@@ -451,7 +451,7 @@ public class Wine {
     /// and wineserver processes behind.
     public static func killBottleAndWait(bottle: Bottle, timeout: TimeInterval = 2.0) async {
         // Stop/cancel an in-flight prewarm before sending -k, so a prewarm
-        // cannot start a new persistent server after the kill has finished.
+        // cannot start a new warm-up process after the kill has finished.
         await clearPrewarmState(bottle: bottle)
         await Task.detached(priority: .userInitiated) {
             killBottleSynchronously(bottle: bottle, timeout: timeout)
@@ -464,10 +464,6 @@ public class Wine {
     public static func waitForWineserverToExitIfIdle(
         bottle: Bottle, timeout: TimeInterval = 8.0
     ) async {
-        // A prewarmed server is intentionally persistent for a bounded time;
-        // waiting for it to exit here would add a fixed delay to every launch
-        // and post-game cleanup. Shut it down explicitly with -k when needed.
-        if await hasPersistentPrewarmServer(bottle: bottle) { return }
         guard !HoYoPlayLaunch.hasLauncherProcesses() else { return }
         await waitForWineserverToExit(bottle: bottle, timeout: timeout)
     }
