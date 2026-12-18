@@ -141,18 +141,17 @@ public extension Wine {
     /// A cold Wine start costs several seconds on Apple Silicon. The main
     /// interface starts this once per bottle: it prepares the isolated runtime,
     /// starts a bounded persistent wineserver, then runs a tiny warm-up command
-    /// so the server is initialized and ready for the game. Launches wait only
-    /// for the runtime and persistent server to be ready, so an immediate
-    /// click does not pay for the warm-up command. Best-effort; a failed
-    /// prewarm never blocks launching.
+    /// so the server is initialized and ready for the game. Launches wait for
+    /// the entire prewarm, including the warm-up command, to finish: Genshin's
+    /// protection treats an extra Wine process in the prefix during early
+    /// startup as hostile and exits with code 5. Best-effort; a failed prewarm
+    /// never blocks launching.
     static func prewarm(bottle: Bottle) async {
         let key = bottle.url.standardizedFileURL.path
         let task = await WinePrewarmCoordinator.shared.task(for: key) { readiness in
-            // A launch only needs to wait for the runtime and persistent
-            // server to be ready. The warm-up command below initializes Wine's
-            // services, but on a cold runtime it can take many seconds; once
-            // the runtime is safe to share, let the launch proceed alongside
-            // it instead of adding that wait to every immediate launch.
+            // Keep the warm-up command inside the readiness barrier. Starting
+            // the game while `wine cmd /c exit` is still alive in the prefix
+            // makes Genshin's protection exit with code 5.
             defer { readiness.signal() }
             do {
                 try await WineRuntimeManager.ensureIsolatedRuntime(
@@ -180,7 +179,6 @@ public extension Wine {
             }
 
             guard !Task.isCancelled else { return }
-            readiness.signal()
             _ = try? await Wine.runWine(
                 ["cmd", "/c", "exit"],
                 bottle: bottle,
@@ -249,8 +247,10 @@ public extension Wine {
         await WinePrewarmCoordinator.shared.endLaunch(key)
     }
 
-    /// Wait for an in-flight prewarm to finish preparing the runtime and
-    /// persistent server, without waiting for its optional warm-up command.
+    /// Wait for an in-flight prewarm to finish preparing the runtime,
+    /// persistent server, and warm-up command before launching a game or
+    /// changing the runtime tree. An extra Wine process in the prefix during
+    /// early game startup makes Genshin's protection exit with code 5.
     static func waitForPrewarm(bottle: Bottle) async {
         let key = bottle.url.standardizedFileURL.path
         guard let readiness = await WinePrewarmCoordinator.shared.readiness(for: key) else {

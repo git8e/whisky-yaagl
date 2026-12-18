@@ -104,11 +104,12 @@ public enum HK4ePatch {
         let gameDir = exeURL.deletingLastPathComponent()
         let info = HK4eGame.detect(bottle: bottle, executableURL: exeURL)
 
-        // The main-interface prewarm and a game launch can both prepare the isolated
-        // runtime. Wait for the isolated runtime and persistent server before
-        // replacing runtime/prefix files; the prewarm's warm-up command may still
-        // be running but does not load the patched graphics DLLs. When no HoYoPlay
-        // launcher shares the server, also let it exit.
+        // The main-interface prewarm and a game launch can both prepare the
+        // isolated runtime. Wait for the whole prewarm, including its warm-up
+        // command, before replacing runtime/prefix files or starting the game:
+        // an extra Wine process in the prefix during early startup makes
+        // Genshin's protection exit with code 5. When no HoYoPlay launcher
+        // shares the server, also let it exit.
         timeline?.mark("waiting for prewarm")
         await Wine.waitForPrewarm(bottle: bottle)
         timeline?.mark("prewarm ready; waiting for wineserver")
